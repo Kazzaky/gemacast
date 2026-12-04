@@ -155,6 +155,7 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert!(matches!(&events[0], FrontendEvent::StreamerDiscovered(_)));
     }
+
     #[test]
     fn wifi_mode_should_ignore_usb_streamer() {
         let (ctx, notifier) = make_ctx();
@@ -214,5 +215,4 @@ mod tests {
         let events = notifier.take_events();
         assert_eq!(events.len(), 1);
     }
-
 }
