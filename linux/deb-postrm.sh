@@ -44,13 +44,18 @@ case "$1" in
                 fi
             fi
 
-            # Stop the persistent service first. The helper is also called
-            # directly so removal works on systems without a running systemd.
+            # The package payload may already have been removed before postrm
+            # runs. Stop the unit if systemd still knows it, then use the
+            # protected helper copy created by postinst for reliable cleanup.
             if command -v systemctl >/dev/null 2>&1; then
                 systemctl disable --now gemacast-iptables.service >/dev/null 2>&1 || true
+                rm -f /etc/systemd/system/multi-user.target.wants/gemacast-iptables.service
                 systemctl daemon-reload >/dev/null 2>&1 || true
             fi
-            iptables_helper=/usr/libexec/gemacast/iptables.sh
+            iptables_helper="$STATE_DIR/iptables-helper.sh"
+            if [ ! -x "$iptables_helper" ]; then
+                iptables_helper=/usr/libexec/gemacast/iptables.sh
+            fi
             if [ -x "$iptables_helper" ]; then
                 "$iptables_helper" stop >/dev/null 2>&1 || true
             fi
@@ -99,6 +104,19 @@ case "$1" in
             rm -f "$STATE_DIR/reserved-range-added" \
                   "$STATE_DIR/reserved-range-preexisting" \
                   "$SYSCTL_HASH_FILE"
+
+            # Keep the protected cleanup helper when a recorded iptables
+            # chain could not be removed (for example, because an admin added
+            # another rule to it). Otherwise no package state is needed.
+            if [ ! -f "$STATE_DIR/iptables-ipv4-chain-owned" ] &&
+               [ ! -f "$STATE_DIR/iptables-ipv4-jump-owned" ] &&
+               [ ! -f "$STATE_DIR/iptables-ipv6-chain-owned" ] &&
+               [ ! -f "$STATE_DIR/iptables-ipv6-jump-owned" ]; then
+                rm -f "$STATE_DIR/iptables-helper.sh"
+            else
+                echo "Gemacast: a previously owned iptables chain remains; run /var/lib/gemacast/package-state/iptables-helper.sh stop after resolving the remaining rules." >&2
+            fi
+
             rmdir "$STATE_DIR" 2>/dev/null || true
         fi
         ;;

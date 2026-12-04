@@ -76,6 +76,11 @@ if [ -f /usr/lib/systemd/system/gemacast-iptables.service ]; then
 else
   echo "FAIL: iptables systemd unit missing"; ERRORS=$((ERRORS+1))
 fi
+if [ -x /var/lib/gemacast/package-state/iptables-helper.sh ]; then
+  echo "PASS: protected uninstall helper retained outside package payload"
+else
+  echo "FAIL: protected uninstall helper missing"; ERRORS=$((ERRORS+1))
+fi
 
 # Confirm the package metadata declares the executable dependency.
 if dpkg-deb --field "$DEB_FILE" Depends | grep -q "iptables"; then
@@ -177,6 +182,11 @@ if [ -e /usr/libexec/gemacast/iptables.sh ] || [ -e /usr/lib/systemd/system/gema
   echo "FAIL: iptables helper or systemd unit survived uninstall"; ERRORS=$((ERRORS+1))
 else
   echo "PASS: iptables helper and systemd unit removed"
+fi
+if [ -e /var/lib/gemacast/package-state/iptables-helper.sh ]; then
+  echo "FAIL: protected uninstall helper survived removal"; ERRORS=$((ERRORS+1))
+else
+  echo "PASS: protected uninstall helper cleaned up"
 fi
 
 if sudo iptables -w -S GEMACAST >/dev/null 2>&1; then

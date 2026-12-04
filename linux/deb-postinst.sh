@@ -33,7 +33,21 @@ fi
 case "$1" in
     configure|1|2)
         if [ "$STATE_READY" -eq 1 ]; then
-            # Add the service only to the current default zone and remember
+            # Keep a root-only copy outside the package payload. dpkg/rpm may
+            # remove /usr/libexec files before postrm runs, but this copy lets
+            # the final removal script clean up only the rules we own.
+            packaged_iptables_helper=/usr/libexec/gemacast/iptables.sh
+            if [ -x "$packaged_iptables_helper" ]; then
+                if cp "$packaged_iptables_helper" "$STATE_DIR/iptables-helper.sh" 2>/dev/null &&
+                   chmod 700 "$STATE_DIR/iptables-helper.sh" 2>/dev/null; then
+                    :
+                else
+                    rm -f "$STATE_DIR/iptables-helper.sh"
+                    echo "Gemacast: could not preserve the firewall cleanup helper; direct iptables rules may need manual cleanup on removal." >&2
+                fi
+            fi
+
+            # Add the service only to the current default zone and remember to the current default zone and remember
             # that exact zone only when Gemacast successfully adds the entry.
             if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
                 zone=$(firewall-cmd --get-default-zone 2>/dev/null || true)

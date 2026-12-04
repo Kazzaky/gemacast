@@ -44,6 +44,11 @@ if [ -f /usr/lib/systemd/system/gemacast-iptables.service ]; then
 else
   echo "FAIL: iptables systemd unit missing"; ERRORS=$((ERRORS+1))
 fi
+if [ -x /var/lib/gemacast/package-state/iptables-helper.sh ]; then
+  echo "PASS: protected uninstall helper retained outside package payload"
+else
+  echo "FAIL: protected uninstall helper missing"; ERRORS=$((ERRORS+1))
+fi
 
 # Proof the scriptlet body actually ran, not just that alien carried its text.
 # rpm invokes %post with an install count in $1, never dpkg's "configure", so a

@@ -101,8 +101,14 @@ stop_family() {
     fi
 
     if [ -f "$jump_marker" ]; then
-        "$binary" -w -D INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1 || true
-        rm -f "$jump_marker"
+        if "$binary" -w -D INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
+            rm -f "$jump_marker"
+        elif "$binary" -w -C INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
+            echo "Gemacast: could not remove the owned INPUT jump with $binary; preserving its ownership marker." >&2
+            return 0
+        else
+            rm -f "$jump_marker"
+        fi
     fi
 
     if [ -f "$chain_marker" ]; then
