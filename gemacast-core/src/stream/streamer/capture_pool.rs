@@ -87,7 +87,9 @@ impl<F: CaptureFactory> CapturePool<F> {
         let instance = self.instances.get_mut(&source).unwrap();
         let ret = match target {
             TargetId::Udp(addr) => {
-                instance.spawn_target_encoder(addr, bitrate, audio_key).await?;
+                instance
+                    .spawn_target_encoder(addr, bitrate, audio_key)
+                    .await?;
                 None
             }
             TargetId::Tcp(device_id) => Some(
@@ -147,7 +149,13 @@ impl<F: CaptureFactory> CapturePool<F> {
             TargetId::Udp(_) => None,
         };
         let tx = self
-            .subscribe_with_channel(new_source, target.clone(), bitrate, audio_key, reusable_tcp_channel)
+            .subscribe_with_channel(
+                new_source,
+                target.clone(),
+                bitrate,
+                audio_key,
+                reusable_tcp_channel,
+            )
             .await?;
         let _ = self.unsubscribe(old_source, target).await;
         Ok(tx)
@@ -163,7 +171,9 @@ impl<F: CaptureFactory> CapturePool<F> {
         if let Some(instance) = self.instances.get_mut(source) {
             match target {
                 TargetId::Udp(addr) => {
-                    instance.spawn_target_encoder(addr, bitrate, audio_key).await?;
+                    instance
+                        .spawn_target_encoder(addr, bitrate, audio_key)
+                        .await?;
                     Ok(None)
                 }
                 TargetId::Tcp(device_id) => {

@@ -22,7 +22,9 @@ impl AudioSessionKey {
     /// Derive a dedicated audio key from the random 32-byte hex session token.
     pub fn from_session_token(token: &str) -> Result<Self, String> {
         if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return Err("audio session token must be 32 bytes encoded as 64 hexadecimal characters".into());
+            return Err(
+                "audio session token must be 32 bytes encoded as 64 hexadecimal characters".into(),
+            );
         }
         let mut hasher = Sha256::new();
         hasher.update(SESSION_KEY_DOMAIN);
@@ -58,7 +60,9 @@ impl AudioPacketCipher {
     pub(crate) fn new(session_key: &AudioSessionKey) -> Self {
         let unbound = UnboundKey::new(&aead::CHACHA20_POLY1305, session_key.as_bytes())
             .expect("32-byte audio session key is valid for ChaCha20-Poly1305");
-        Self { key: LessSafeKey::new(unbound) }
+        Self {
+            key: LessSafeKey::new(unbound),
+        }
     }
 
     /// Encrypt only the payload and append the Poly1305 tag. The clear header
@@ -67,7 +71,8 @@ impl AudioPacketCipher {
         let header_len = packet_header_len(packet)?;
         let nonce_bytes = packet_nonce(packet, header_len)?;
         let (header, payload) = packet.split_at_mut(header_len);
-        let tag = self.key
+        let tag = self
+            .key
             .seal_in_place_separate_tag(
                 Nonce::assume_unique_for_key(nonce_bytes),
                 Aad::from(&header[..]),
@@ -86,7 +91,8 @@ impl AudioPacketCipher {
             return Err("encrypted audio packet is shorter than its authentication tag".into());
         }
         let (header, ciphertext_and_tag) = packet.split_at_mut(header_len);
-        let plaintext = self.key
+        let plaintext = self
+            .key
             .open_in_place(
                 Nonce::assume_unique_for_key(nonce_bytes),
                 Aad::from(&header[..]),
@@ -161,9 +167,7 @@ impl AudioReplayWindow {
 
         let sequence = u64::from_be_bytes(packet[..8].try_into().unwrap());
         let subtype = if packet[8] == PcmDatagram::FORMAT {
-            if packet.len() < PcmDatagram::HEADER
-                || packet[17] as usize >= PcmDatagram::CHUNKS
-            {
+            if packet.len() < PcmDatagram::HEADER || packet[17] as usize >= PcmDatagram::CHUNKS {
                 return false;
             }
             packet[17]
@@ -224,7 +228,10 @@ mod tests {
         assert_eq!(packet.len(), clear_len + AUDIO_TAG_LEN);
         let opened_len = cipher.open(&mut packet).unwrap();
         assert_eq!(opened_len, clear_len);
-        assert_eq!(&packet[..opened_len], &[0, 0, 0, 0, 0, 0, 1, 2, FORMAT_OPUS, 1, 2, 3, 4]);
+        assert_eq!(
+            &packet[..opened_len],
+            &[0, 0, 0, 0, 0, 0, 1, 2, FORMAT_OPUS, 1, 2, 3, 4]
+        );
 
         let mut tampered = vec![0, 0, 0, 0, 0, 0, 1, 3, FORMAT_OPUS, 1, 2, 3, 4];
         cipher.seal(&mut tampered).unwrap();

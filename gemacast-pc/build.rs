@@ -26,5 +26,4 @@ fn main() {
 
         println!("cargo:rerun-if-changed=../wix/assets/Product.ico");
     }
-
 }

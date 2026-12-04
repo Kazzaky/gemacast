@@ -7,11 +7,7 @@ use tokio::net::UdpSocket;
 pub struct SubnetProbe;
 
 impl SubnetProbe {
-    pub async fn run(
-        socket: Arc<UdpSocket>,
-        device_id: DeviceId,
-        is_streaming: Arc<AtomicBool>,
-    ) {
+    pub async fn run(socket: Arc<UdpSocket>, device_id: DeviceId, is_streaming: Arc<AtomicBool>) {
         let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(5000));
         let payload = gemacast_core::control::messages::ControlMessage::Probe {
             device_id: Some(device_id),

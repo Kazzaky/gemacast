@@ -27,9 +27,8 @@ impl UpdateChecker {
             .timeout(Duration::from_secs(20))
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= MAX_MANIFEST_REDIRECTS {
-                    return attempt.error(std::io::Error::other(
-                        "too many updater manifest redirects",
-                    ));
+                    return attempt
+                        .error(std::io::Error::other("too many updater manifest redirects"));
                 }
                 if approved_redirect_url(attempt.url()) {
                     attempt.follow()

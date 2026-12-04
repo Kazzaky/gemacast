@@ -7,8 +7,8 @@
 
 use ring::aead::{self, Aad, LessSafeKey, Nonce, UnboundKey};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::audio::AudioSessionKey;
@@ -105,9 +105,7 @@ impl EchoPacketCipher {
     }
 
     pub(crate) fn matches(packet: &[u8], len: usize) -> bool {
-        len == ECHO_PACKET_LEN
-            && packet.len() >= ECHO_PACKET_LEN
-            && packet[..2] == MAGIC
+        len == ECHO_PACKET_LEN && packet.len() >= ECHO_PACKET_LEN && packet[..2] == MAGIC
     }
 
     pub(crate) fn round_trip_ms(sent_micros: u64) -> f32 {
@@ -137,9 +135,7 @@ pub(crate) struct EchoReplayWindow {
 
 impl EchoReplayWindow {
     pub(crate) fn accept(&mut self, sequence: u64) -> bool {
-        if self.initialized
-            && self.highest_sequence.saturating_sub(sequence) > REPLAY_WINDOW
-        {
+        if self.initialized && self.highest_sequence.saturating_sub(sequence) > REPLAY_WINDOW {
             return false;
         }
         if !self.seen.insert(sequence) {
@@ -205,7 +201,10 @@ mod tests {
         let cipher = EchoPacketCipher::new(&key());
         let packet = cipher.build().unwrap();
         assert!(!EchoPacketCipher::matches(&packet, ECHO_PACKET_LEN - 1));
-        assert!(!EchoPacketCipher::matches(&[0u8; ECHO_PACKET_LEN], ECHO_PACKET_LEN));
+        assert!(!EchoPacketCipher::matches(
+            &[0u8; ECHO_PACKET_LEN],
+            ECHO_PACKET_LEN
+        ));
     }
 
     #[test]

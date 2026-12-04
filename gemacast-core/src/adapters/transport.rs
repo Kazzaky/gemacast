@@ -25,7 +25,9 @@ mod tests {
     fn udp_transport_uses_socket_source_address() {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         let target = UdpSocket::bind("127.0.0.1:0").unwrap();
-        target.send_to(b"test", socket.local_addr().unwrap()).unwrap();
+        target
+            .send_to(b"test", socket.local_addr().unwrap())
+            .unwrap();
         let mut transport = UdpTransport { socket };
         let mut buffer = [0u8; 16];
         let (len, addr) = transport.receive_audio_packet(&mut buffer).unwrap();

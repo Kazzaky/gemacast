@@ -138,7 +138,8 @@ impl AudioStreamPlayer {
         target_ip: Option<std::net::IpAddr>,
         audio_key: AudioSessionKey,
     ) -> Result<(), GemaCastError> {
-        let (transport, heartbeat_socket) = super::transport::AudioTransportFactory::create(target_ip)?;
+        let (transport, heartbeat_socket) =
+            super::transport::AudioTransportFactory::create(target_ip)?;
         let heartbeat_active = Arc::new(AtomicBool::new(true));
         let streamer_port = Arc::new(AtomicU16::new(Ports::AUDIO_UDP));
 

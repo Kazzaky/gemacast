@@ -475,7 +475,5 @@ mod tests {
             .filter(|c| matches!(c, NotifierCall::Disconnect { .. }))
             .count();
         assert_eq!(disconnects, 2);
-
     }
-
 }

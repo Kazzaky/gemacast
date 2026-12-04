@@ -142,15 +142,15 @@ impl DownloadedArtifact {
     fn create(destination: &Path) -> Result<Self, UpdaterError> {
         use std::time::{SystemTime, UNIX_EPOCH};
 
-        let file_name = destination.file_name().ok_or_else(|| {
-            UpdaterError::CreateUpdateFile {
+        let file_name = destination
+            .file_name()
+            .ok_or_else(|| UpdaterError::CreateUpdateFile {
                 path: destination.display().to_string(),
                 source: std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
                     "update destination has no file name",
                 ),
-            }
-        })?;
+            })?;
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -163,12 +163,13 @@ impl DownloadedArtifact {
 
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
-        let file = options.open(&temporary_path).map_err(|source| {
-            UpdaterError::CreateUpdateFile {
-                path: temporary_path.display().to_string(),
-                source,
-            }
-        })?;
+        let file =
+            options
+                .open(&temporary_path)
+                .map_err(|source| UpdaterError::CreateUpdateFile {
+                    path: temporary_path.display().to_string(),
+                    source,
+                })?;
 
         Ok(Self {
             path: temporary_path,
@@ -192,11 +193,7 @@ impl DownloadedArtifact {
         Ok(())
     }
 
-    fn publish(
-        mut self,
-        expected_checksum: &str,
-        destination: &Path,
-    ) -> Result<u64, UpdaterError> {
+    fn publish(mut self, expected_checksum: &str, destination: &Path) -> Result<u64, UpdaterError> {
         self.file
             .as_ref()
             .expect("staging file remains open until publication")
@@ -223,11 +220,9 @@ impl DownloadedArtifact {
         // requires removing the previous file before the staged file can be moved.
         #[cfg(windows)]
         if destination.exists() {
-            std::fs::remove_file(destination).map_err(|source| {
-                UpdaterError::CommitUpdateFile {
-                    path: destination.display().to_string(),
-                    source,
-                }
+            std::fs::remove_file(destination).map_err(|source| UpdaterError::CommitUpdateFile {
+                path: destination.display().to_string(),
+                source,
             })?;
         }
         std::fs::rename(&self.path, destination).map_err(|source| {
@@ -273,8 +268,7 @@ impl DownloadProgress {
             return;
         };
 
-        let percent =
-            ((self.downloaded_bytes as f64 / total_bytes as f64) * 100.0).min(99.0) as u8;
+        let percent = ((self.downloaded_bytes as f64 / total_bytes as f64) * 100.0).min(99.0) as u8;
         if percent != self.last_reported_percent {
             self.last_reported_percent = percent;
             self.send(percent);
@@ -305,9 +299,12 @@ mod url_tests {
 
     #[test]
     fn rejects_http_artifact_urls() {
-        assert!(validate_artifact_url(
-            "http://github.com/Kazzaky/gemacast/releases/download/v0.7.0/app.apk"
-        ).is_err());
+        assert!(
+            validate_artifact_url(
+                "http://github.com/Kazzaky/gemacast/releases/download/v0.7.0/app.apk"
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -407,4 +404,3 @@ mod url_tests {
         let _ = std::fs::remove_dir_all(root);
     }
 }
-

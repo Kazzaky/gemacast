@@ -34,7 +34,6 @@ pub enum ProtocolError {
 
     #[error("packet payload is too large: maximum {max} bytes, got {got}")]
     PacketPayloadTooLarge { got: usize, max: usize },
-
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -523,7 +522,6 @@ mod tests {
                 "Expected GemaCastError::Control, got: {outer:?}"
             );
         }
-
     }
 
     mod updater_error {

@@ -16,9 +16,7 @@ use gemacast_core::domain::types::DeviceId;
 use gemacast_core::stream::streamer::{AudioStreamEngine, StreamSessionFailure};
 
 use crate::adapters::device::WsConnectionMap;
-use crate::adapters::{
-    ChannelAudioController, EventLoopTrayNotifier, WsDeviceNotifier,
-};
+use crate::adapters::{ChannelAudioController, EventLoopTrayNotifier, WsDeviceNotifier};
 use crate::events::{AppCommand, TrayEvent};
 use crate::state::SharedMapDeviceRegistry;
 use crate::tasks::{
@@ -161,9 +159,7 @@ impl EngineWithChannels {
         let audio: Arc<dyn crate::traits::AudioController> =
             Arc::new(ChannelAudioController::new(self.audio_command_tx.clone()));
         let notifier: Arc<dyn crate::traits::DeviceNotifier> =
-            Arc::new(WsDeviceNotifier::new(
-                self.ws_connections.clone(),
-            ));
+            Arc::new(WsDeviceNotifier::new(self.ws_connections.clone()));
 
         EngineWithAdapters {
             registry: self.registry,
@@ -489,7 +485,6 @@ impl EngineReady {
             handler,
             engine_shutdown_tx,
         );
-
 
         loop {
             tokio::select! {

@@ -3,13 +3,13 @@ use super::pcm_assembly::PcmAssembly;
 use super::playback_control::PlaybackControl;
 use super::receive_diagnostics::ReceiveDiagnostics;
 use super::source_idle::SourceIdleDetector;
-use crate::audio::pcm_datagram::PcmDatagram;
-use crate::audio::encryption::{AudioPacketCipher, AudioReplayWindow, AUDIO_TAG_LEN};
-use crate::stream::echo::{EchoPacketCipher, EchoReplayWindow};
 use crate::audio::AudioSessionKey;
+use crate::audio::encryption::{AUDIO_TAG_LEN, AudioPacketCipher, AudioReplayWindow};
+use crate::audio::pcm_datagram::PcmDatagram;
 use crate::audio::{MAX_OPUS_PACKET_SIZE, SEQ_NUM_SIZE};
 use crate::jitter::RawPacket;
 use crate::ports::transport::AudioPacketTransport;
+use crate::stream::echo::{EchoPacketCipher, EchoReplayWindow};
 use ringbuf::{HeapProd, traits::*};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, Ordering};
@@ -45,8 +45,13 @@ impl PacketReceiver {
                 libc::prctl(29, 1);
             }
 
-            let mut recv_buff =
-                vec![0u8; SEQ_NUM_SIZE + crate::audio::FORMAT_FLAG_SIZE + MAX_OPUS_PACKET_SIZE + AUDIO_TAG_LEN];
+            let mut recv_buff = vec![
+                0u8;
+                SEQ_NUM_SIZE
+                    + crate::audio::FORMAT_FLAG_SIZE
+                    + MAX_OPUS_PACKET_SIZE
+                    + AUDIO_TAG_LEN
+            ];
             let mut last_packet_time = std::time::Instant::now();
             let mut first_packet_received = false;
             let mut source_idle_detector = source_idle_after.map(SourceIdleDetector::new);
@@ -86,7 +91,8 @@ impl PacketReceiver {
                                 && echo_replay.accept(sequence)
                             {
                                 if let Some(ref tx) = rtt_tx {
-                                    let _ = tx.try_send(EchoPacketCipher::round_trip_ms(sent_micros));
+                                    let _ =
+                                        tx.try_send(EchoPacketCipher::round_trip_ms(sent_micros));
                                 }
                             }
                             continue;
@@ -144,7 +150,10 @@ impl PacketReceiver {
                 }
                 diagnostics.received(len, std::time::Instant::now());
                 if !first_packet_received {
-                    tracing::info!("[Player] First authenticated audio packet received from {}", streamer_addr);
+                    tracing::info!(
+                        "[Player] First authenticated audio packet received from {}",
+                        streamer_addr
+                    );
                 }
                 last_packet_time = std::time::Instant::now();
                 first_packet_received = true;
@@ -249,10 +258,14 @@ mod tests {
         let cipher = AudioPacketCipher::new(&test_audio_key());
         let results = results
             .into_iter()
-            .map(|result| result.and_then(|mut packet| {
-                cipher.seal(&mut packet).map_err(|_| std::io::ErrorKind::InvalidData)?;
-                Ok(packet)
-            }))
+            .map(|result| {
+                result.and_then(|mut packet| {
+                    cipher
+                        .seal(&mut packet)
+                        .map_err(|_| std::io::ErrorKind::InvalidData)?;
+                    Ok(packet)
+                })
+            })
             .collect();
         let (producer, mut consumer) = HeapRb::<RawPacket>::new(8).split();
         let (drop_tx, _) = mpsc::channel(1);

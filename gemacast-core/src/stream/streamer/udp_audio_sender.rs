@@ -2,7 +2,11 @@ use super::packet_pacer::PacketPacer;
 use super::{captured_frame::CapturedFrame, encode::AudioFrameEncoder};
 use crate::{
     adapters::audio_priority::AudioPriority,
-    audio::{AudioSessionKey, encryption::{AudioPacketCipher, AUDIO_TAG_LEN}, FORMAT_UNCOMPRESSED, MAX_OPUS_PACKET_SIZE, pcm_datagram::PcmDatagram},
+    audio::{
+        AudioSessionKey, FORMAT_UNCOMPRESSED, MAX_OPUS_PACKET_SIZE,
+        encryption::{AUDIO_TAG_LEN, AudioPacketCipher},
+        pcm_datagram::PcmDatagram,
+    },
     domain::{
         error::{GemaCastError, NetworkError},
         types::AudioBitrate,
@@ -330,7 +334,13 @@ mod tests {
         let base = sender.sequence_base;
         let (tx, rx) = broadcast::channel(16);
         let (stop, shutdown) = oneshot::channel();
-        let task = tokio::spawn(sender.run_session(rx, None, AudioBitrate::Uncompressed, shutdown, test_audio_key()));
+        let task = tokio::spawn(sender.run_session(
+            rx,
+            None,
+            AudioBitrate::Uncompressed,
+            shutdown,
+            test_audio_key(),
+        ));
         let exchange = async {
             let ping = EchoPacketCipher::new(&test_audio_key()).build().unwrap();
             phone.send_to(&ping, server).await.unwrap();
@@ -392,7 +402,13 @@ mod tests {
         let sender = UdpAudioSender::new(phone.local_addr().unwrap()).unwrap();
         let (tx, rx) = broadcast::channel(16);
         let (stop, shutdown) = oneshot::channel();
-        let task = tokio::spawn(sender.run_session(rx, None, AudioBitrate::Uncompressed, shutdown, test_audio_key()));
+        let task = tokio::spawn(sender.run_session(
+            rx,
+            None,
+            AudioBitrate::Uncompressed,
+            shutdown,
+            test_audio_key(),
+        ));
         tx.send(Arc::new(CapturedFrame {
             samples: vec![0.0; 960],
             position: 0,

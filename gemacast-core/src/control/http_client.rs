@@ -33,7 +33,10 @@ impl std::fmt::Debug for ControlCredentials {
             .field("token", &"[REDACTED]")
             .field("generation", &self.generation)
             .field("pc_device_id", &self.pc_device_id)
-            .field("pc_certificate_fingerprint", &self.pc_certificate_fingerprint)
+            .field(
+                "pc_certificate_fingerprint",
+                &self.pc_certificate_fingerprint,
+            )
             .finish()
     }
 }

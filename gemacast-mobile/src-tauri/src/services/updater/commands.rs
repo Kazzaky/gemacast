@@ -102,6 +102,10 @@ pub async fn install_apk(app: tauri::AppHandle, path: String) -> Result<(), Stri
     }
 
     crate::services::platform::PlatformFacade::new(app)
-        .install_apk(expected_path.to_str().ok_or("Update APK path is not valid UTF-8")?)
+        .install_apk(
+            expected_path
+                .to_str()
+                .ok_or("Update APK path is not valid UTF-8")?,
+        )
         .map_err(|error| error.to_string())
 }

@@ -1,7 +1,7 @@
 use opus::{Decoder, Encoder};
 
-pub mod mixdown;
 pub mod encryption;
+pub mod mixdown;
 pub use encryption::AudioSessionKey;
 pub(crate) mod pcm_datagram;
 pub mod resampler;

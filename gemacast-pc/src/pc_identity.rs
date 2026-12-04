@@ -165,7 +165,10 @@ fn save_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
         .unwrap_or_default()
         .as_nanos();
     let file_name = path.file_name().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "PC identity key path has no file name")
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "PC identity key path has no file name",
+        )
     })?;
     let tmp_path = path.with_file_name(format!(
         "{}.tmp-{}-{stamp}",

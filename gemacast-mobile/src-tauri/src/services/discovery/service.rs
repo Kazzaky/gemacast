@@ -358,7 +358,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn get_connection_status_detects_ethernet_as_usb() {
         let network = MockNetworkInfoProvider::new();
@@ -418,10 +417,7 @@ mod tests {
             TetherState::from_transport("WIFI:5180|USB_TETHER"),
             TetherState::UsbTether
         );
-        assert_eq!(
-            TetherState::from_transport("WIFI"),
-            TetherState::None
-        );
+        assert_eq!(TetherState::from_transport("WIFI"), TetherState::None);
         assert_eq!(TetherState::from_transport(""), TetherState::None);
     }
 
@@ -504,7 +500,6 @@ mod tests {
     // ---------------------------------------------------------------
     // detect_phone_link
     // ---------------------------------------------------------------
-
 
     #[test]
     fn detect_phone_link_wifi_5ghz_frequency() {

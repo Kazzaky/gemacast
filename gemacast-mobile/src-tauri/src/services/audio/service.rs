@@ -133,11 +133,10 @@ impl AudioService {
             })
             .await?;
 
-        let audio_key = AudioSessionKey::from_session_token(
-            response.session_token.as_deref().ok_or_else(|| {
-                "PC did not return an authenticated audio session token".to_string()
-            })?,
-        )?;
+        let audio_key =
+            AudioSessionKey::from_session_token(response.session_token.as_deref().ok_or_else(
+                || "PC did not return an authenticated audio session token".to_string(),
+            )?)?;
 
         let phone_link = params
             .phone_network_link

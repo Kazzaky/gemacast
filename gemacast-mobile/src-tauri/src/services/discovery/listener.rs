@@ -61,7 +61,6 @@ impl DiscoveryListener {
                 is_streaming,
             ));
 
-
             while let Some((message, addr)) = presence_message_rx.recv().await {
                 ctx.dispatch(message, addr, mode);
             }

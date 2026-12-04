@@ -227,12 +227,12 @@ impl NetworkLink {
     /// to pick the weaker side.
     pub fn quality_rank(self) -> u8 {
         match self {
-            Self::UsbTether => 0, // Best: direct cable
-            Self::Ethernet => 1,              // Excellent: wired LAN
-            Self::Wifi5Ghz => 2,              // Great: clean RF band
-            Self::WifiUnknown => 3,           // Unknown WiFi: assume mediocre
-            Self::Wifi2_4Ghz => 4,            // Poor: congested 2.4 GHz
-            Self::Unknown => 5,               // Worst: no information
+            Self::UsbTether => 0,   // Best: direct cable
+            Self::Ethernet => 1,    // Excellent: wired LAN
+            Self::Wifi5Ghz => 2,    // Great: clean RF band
+            Self::WifiUnknown => 3, // Unknown WiFi: assume mediocre
+            Self::Wifi2_4Ghz => 4,  // Poor: congested 2.4 GHz
+            Self::Unknown => 5,     // Worst: no information
         }
     }
 }

@@ -203,9 +203,10 @@ fn iptables_input_allows(rules: &str, port: u16, proto: Proto) -> bool {
 /// Understands rule order, direct INPUT rules, and Gemacast's dedicated chain.
 fn iptables_blocks(rules: &str) -> bool {
     // Do not suggest bypassing a separate firewall manager's policy.
-    if rules.lines().any(|line| {
-        line.trim() == "-N ufw-before-input" || line.trim() == "-N ufw-user-input"
-    }) {
+    if rules
+        .lines()
+        .any(|line| line.trim() == "-N ufw-before-input" || line.trim() == "-N ufw-user-input")
+    {
         return false;
     }
 
@@ -360,7 +361,11 @@ mod tests {
 
         #[test]
         fn rejects_a_port_outside_every_range() {
-            assert!(!firewalld_ports_cover("1-1024/tcp 22/tcp", Ports::CONTROL, Proto::Tcp));
+            assert!(!firewalld_ports_cover(
+                "1-1024/tcp 22/tcp",
+                Ports::CONTROL,
+                Proto::Tcp
+            ));
         }
 
         #[test]
@@ -475,7 +480,7 @@ mod tests {
         fn does_not_trust_a_gemacast_chain_without_an_input_jump() {
             let rules = gemacast_chain_rules().replace(
                 "-A INPUT -m comment --comment gemacast-input -j GEMACAST\n",
-                ""
+                "",
             );
             assert!(iptables_blocks(&rules));
         }
@@ -557,7 +562,10 @@ mod tests {
         fn formats_commands_on_separate_unindented_lines() {
             let msg = firewall_advice(None, Some("-P INPUT DROP\n"), None).unwrap();
             assert!(!msg.lines().any(|line| line.starts_with(' ')));
-            assert!(msg.lines().any(|line| line.starts_with("sudo iptables -I INPUT")));
+            assert!(
+                msg.lines()
+                    .any(|line| line.starts_with("sudo iptables -I INPUT"))
+            );
         }
     }
 }
