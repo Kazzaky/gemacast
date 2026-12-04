@@ -80,7 +80,10 @@ case "$1" in
             if [ -x "$iptables_helper" ]; then
                 if command -v systemctl >/dev/null 2>&1; then
                     systemctl daemon-reload >/dev/null 2>&1 || true
-                    if ! systemctl enable --now gemacast-iptables.service >/dev/null 2>&1; then
+                    if systemctl enable gemacast-iptables.service >/dev/null 2>&1 &&
+                       systemctl restart gemacast-iptables.service >/dev/null 2>&1; then
+                        :
+                    else
                         "$iptables_helper" start >/dev/null 2>&1 || true
                     fi
                 else
