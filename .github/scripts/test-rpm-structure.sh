@@ -74,11 +74,34 @@ PREUN_SCRIPTLET=$(printf '%s\n' "$SCRIPTLETS" | awk '
   capture && /^[[:alnum:]_-]+ scriptlet/ { exit }
   capture { print }
 ')
-if printf '%s\n' "$PREUN_SCRIPTLET" | grep -Fq 'systemctl disable --now gemacast-iptables.service'; then
+if printf '%s\n' "$PREUN_SCRIPTLET" | grep -F 'systemctl stop gemacast-iptables.service' >/dev/null; then
   echo "PASS: systemd stop is carried by the RPM pre-uninstall scriptlet"
 else
   echo "FAIL: RPM pre-uninstall scriptlet does not stop the systemd unit"
   ERRORS=$((ERRORS + 1))
+fi
+if printf '%s\n' "$PREUN_SCRIPTLET" | grep -F 'systemd-unit-enabled-owned' >/dev/null &&
+   printf '%s\n' "$PREUN_SCRIPTLET" | grep -F 'systemctl disable gemacast-iptables.service' >/dev/null; then
+  echo "PASS: RPM pre-uninstall disables only package-owned systemd enablement"
+else
+  echo "FAIL: RPM pre-uninstall does not protect pre-existing systemd enablement"
+  ERRORS=$((ERRORS + 1))
+fi
+
+# The RPM payload's package-state path must be guarded at every root-run entry point.
+for marker in 'state_parent_is_safe()' 'STATE_PARENT=/var/lib/gemacast' 'systemd-unit-enabled-owned'; do
+  if printf '%s\n' "$SCRIPTLETS" | grep -F "$marker" >/dev/null; then
+    echo "PASS: RPM scriptlets include '$marker'"
+  else
+    echo "FAIL: RPM scriptlets are missing '$marker'"
+    ERRORS=$((ERRORS + 1))
+  fi
+done
+if printf '%s\n' "$SCRIPTLETS" | grep -F 'rm -f /etc/systemd/system/multi-user.target.wants/gemacast-iptables.service' >/dev/null; then
+  echo "FAIL: RPM post-uninstall scriptlet unconditionally removes systemd enablement"
+  ERRORS=$((ERRORS + 1))
+else
+  echo "PASS: RPM post-uninstall does not unlink pre-existing systemd enablement"
 fi
 
 # Check the scriptlet's argument guard without touching the host systemd state.
@@ -105,11 +128,18 @@ else
 fi
 run_prerm 0
 run_prerm remove
-STOP_CALLS=$(grep -Fxc 'disable --now gemacast-iptables.service' "$LIFECYCLE_TEST_DIR/systemctl.log" 2>/dev/null || true)
+STOP_CALLS=$(grep -Fxc 'stop gemacast-iptables.service' "$LIFECYCLE_TEST_DIR/systemctl.log" 2>/dev/null || true)
 if [ "$STOP_CALLS" = 2 ]; then
-  echo "PASS: pre-removal hook stops/disables the unit on final removal"
+  echo "PASS: pre-removal hook stops the unit on final removal"
 else
   echo "FAIL: pre-removal hook did not issue exactly two removal stop calls (found $STOP_CALLS)"
+  ERRORS=$((ERRORS + 1))
+fi
+DISABLE_CALLS=$(grep -Fxc 'disable gemacast-iptables.service' "$LIFECYCLE_TEST_DIR/systemctl.log" 2>/dev/null || true)
+if [ "$DISABLE_CALLS" = 0 ]; then
+  echo "PASS: pre-removal hook preserves enablement when no package ownership marker exists"
+else
+  echo "FAIL: pre-removal hook disabled a unit without an ownership marker"
   ERRORS=$((ERRORS + 1))
 fi
 if printf '%s\n' "$SCRIPTLETS" | grep -q 'add-service=gemacast'; then
