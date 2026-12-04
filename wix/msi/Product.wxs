@@ -62,10 +62,14 @@
          above runs inside the installer sequence before file removal. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
 
-    <!-- Forcefully delete ANY firewall rules associated with the executable on uninstall (catches Windows Defender auto-generated rules).
-         netsh is invoked directly rather than through cmd.exe /c: no shell feature is used, and one fewer process means one fewer
-         chance of a console window. Return="ignore" already tolerates "no rules matched". -->
-    <CustomAction Id="RemoveFirewallRules" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]netsh.exe advfirewall firewall delete rule name=all program=&quot;[INSTALLFOLDER]gemacast-pc.exe&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- Remove only the two firewall rules owned by this MSI. Do not delete every
+         user-created firewall rule that happens to target the Gemacast executable. -->
+    <CustomAction Id="RemoveGemacastTcpFirewallRule" Directory="INSTALLFOLDER"
+                  ExeCommand="[SystemFolder]netsh.exe advfirewall firewall delete rule name=&quot;Gemacast (TCP)&quot; program=&quot;[INSTALLFOLDER]gemacast-pc.exe&quot;"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="RemoveGemacastUdpFirewallRule" Directory="INSTALLFOLDER"
+                  ExeCommand="[SystemFolder]netsh.exe advfirewall firewall delete rule name=&quot;Gemacast (UDP)&quot; program=&quot;[INSTALLFOLDER]gemacast-pc.exe&quot;"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
 
     <!-- The helper is installed in a protected ProgramData directory, not INSTALLFOLDER.
          A custom install path can be writable by a standard user; executing a script from
@@ -87,7 +91,8 @@
            row is virtual, so "override" replaces it instead of clashing with it. The
            _X64 suffix tracks InstallerPlatform in msi.wixproj. -->
       <Custom Action="override Wix4CloseApplications_X64" After="InstallInitialize" />
-      <Custom Action="RemoveFirewallRules" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="RemoveGemacastTcpFirewallRule" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="RemoveGemacastUdpFirewallRule" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
       <!-- Read ownership markers before RemoveRegistryValues removes the Gemacast HKLM key.
            The helper itself lives in ProgramData and remains available until RemoveFiles. -->
       <Custom Action="ManagePortReservationsUninstall" Before="RemoveRegistryValues" Condition="REMOVE=&quot;ALL&quot;" />
