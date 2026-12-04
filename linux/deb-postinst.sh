@@ -6,16 +6,30 @@
 set -e
 umask 077
 
-STATE_DIR=/var/lib/gemacast/package-state
+STATE_PARENT=/var/lib/gemacast
+STATE_DIR=$STATE_PARENT/package-state
 SYSCTL_FILE=/etc/sysctl.d/99-gemacast-ports.conf
 SYSCTL_HASH_FILE=$STATE_DIR/sysctl-file.sha256
 SYSCTL_MARKER='# Managed by Gemacast package scripts; do not edit.'
 STATE_READY=0
 
-# Ownership markers must live in a root-owned, non-writable-by-others directory.
-if [ ! -L /var/lib/gemacast ]; then
-    if [ -d /var/lib/gemacast ] || mkdir -p /var/lib/gemacast 2>/dev/null; then
-        if [ ! -L "$STATE_DIR" ]; then
+# Ownership markers must live below a root-owned parent that cannot be
+# renamed or replaced by an unprivileged user. Checking only package-state
+# itself is insufficient: write access to its parent permits replacing it.
+state_parent_is_safe() {
+    [ -d "$STATE_PARENT" ] && [ ! -L "$STATE_PARENT" ] || return 1
+    parent_owner=$(stat -c '%u' "$STATE_PARENT" 2>/dev/null || true)
+    parent_mode=$(stat -c '%a' "$STATE_PARENT" 2>/dev/null || true)
+    [ "$parent_owner" = 0 ] || return 1
+    case "$parent_mode" in
+        [0-7][0145][0145]) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+if [ ! -L "$STATE_PARENT" ]; then
+    if [ -d "$STATE_PARENT" ] || mkdir -p "$STATE_PARENT" 2>/dev/null; then
+        if state_parent_is_safe && [ ! -L "$STATE_DIR" ]; then
             if [ ! -e "$STATE_DIR" ]; then
                 mkdir -m 700 "$STATE_DIR" 2>/dev/null || true
             fi
