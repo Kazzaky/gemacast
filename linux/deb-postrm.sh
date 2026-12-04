@@ -15,12 +15,23 @@ case "$1" in
            [ "$(stat -c '%u' "$STATE_DIR" 2>/dev/null || true)" = 0 ] &&
            [ "$(stat -c '%a' "$STATE_DIR" 2>/dev/null || true)" = 700 ]; then
 
-            # Remove only firewalld zone entries that postinst recorded.
-            # Do not query the service first: the package's service XML may
-            # already have been removed by the package manager at postrm time.
-            if [ -f "$STATE_DIR/firewalld-zones-owned" ]; then
-                if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-                    zones_tmp="$STATE_DIR/firewalld-zones-owned.tmp.$$"
+            # Remove only firewalld zone entries that postinst recorded. Package
+            # managers may delete /usr/lib/firewalld/services before postrm;
+            # temporarily restore our saved definition when firewalld can no
+            # longer resolve the service name.
+            if [ -f "$STATE_DIR/firewalld-zones-owned" ] &&
+               command -v firewall-cmd >/dev/null 2>&1 &&
+               firewall-cmd --state >/dev/null 2>&1; then
+                temporary_firewalld_service=0
+                if ! firewall-cmd --permanent --info-service=gemacast >/dev/null 2>&1; then
+                    if [ -f "$STATE_DIR/gemacast-firewalld.xml" ] &&
+                       firewall-cmd --permanent --new-service-from-file="$STATE_DIR/gemacast-firewalld.xml" --name=gemacast >/dev/null 2>&1; then
+                        temporary_firewalld_service=1
+                    fi
+                fi
+
+                if firewall-cmd --permanent --info-service=gemacast >/dev/null 2>&1; then
+                    zones_tmp="$STATE_DIR/firewalld-zones-owned.tmp.$"
                     : > "$zones_tmp"
                     changed=0
                     while IFS= read -r zone; do
@@ -38,9 +49,17 @@ case "$1" in
                     else
                         rm -f "$zones_tmp" "$STATE_DIR/firewalld-zones-owned"
                     fi
+
+                    if [ "$temporary_firewalld_service" -eq 1 ] &&
+                       [ ! -f "$STATE_DIR/firewalld-zones-owned" ]; then
+                        firewall-cmd --permanent --delete-service=gemacast >/dev/null 2>&1 || true
+                    fi
+
                     if [ "$changed" -eq 1 ]; then
                         firewall-cmd --reload >/dev/null 2>&1 || true
                     fi
+                else
+                    echo "Gemacast: firewalld service definition is unavailable; recorded zone entries need manual cleanup." >&2
                 fi
             fi
 
@@ -115,6 +134,12 @@ case "$1" in
                 rm -f "$STATE_DIR/iptables-helper.sh"
             else
                 echo "Gemacast: a previously owned iptables chain remains; run /var/lib/gemacast/package-state/iptables-helper.sh stop after resolving the remaining rules." >&2
+            fi
+
+            # Retain the saved firewalld definition only while an owned zone
+            # entry still needs removal on a later cleanup attempt.
+            if [ ! -f "$STATE_DIR/firewalld-zones-owned" ]; then
+                rm -f "$STATE_DIR/gemacast-firewalld.xml"
             fi
 
             rmdir "$STATE_DIR" 2>/dev/null || true

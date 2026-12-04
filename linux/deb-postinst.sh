@@ -47,6 +47,19 @@ case "$1" in
                 fi
             fi
 
+            # Keep a root-only copy so postrm can re-register the service
+            # definition if package removal deletes /usr/lib/firewalld first.
+            firewalld_service=/usr/lib/firewalld/services/gemacast.xml
+            if [ -f "$firewalld_service" ] && [ ! -L "$firewalld_service" ]; then
+                if cp "$firewalld_service" "$STATE_DIR/gemacast-firewalld.xml" 2>/dev/null &&
+                   chmod 600 "$STATE_DIR/gemacast-firewalld.xml" 2>/dev/null; then
+                    :
+                else
+                    rm -f "$STATE_DIR/gemacast-firewalld.xml"
+                    echo "Gemacast: could not preserve the firewalld service definition for uninstall." >&2
+                fi
+            fi
+
             # Add the service only to the current default zone and remember
             # that exact zone only when Gemacast successfully adds the entry.
             if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
