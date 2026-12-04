@@ -47,7 +47,7 @@ case "$1" in
                 fi
             fi
 
-            # Add the service only to the current default zone and remember to the current default zone and remember
+            # Add the service only to the current default zone and remember
             # that exact zone only when Gemacast successfully adds the entry.
             if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
                 zone=$(firewall-cmd --get-default-zone 2>/dev/null || true)
