@@ -13,24 +13,16 @@ type MetricProps = {
   label: string;
   ms: number | null;
   tone: string;
-  placeholder?: string;
 };
 
-function Metric({ label, ms, tone, placeholder }: MetricProps) {
-  const unavailable = ms === null && placeholder !== undefined;
+function Metric({ label, ms, tone }: MetricProps) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-1 py-0.5">
       <span
         className={`flex items-baseline whitespace-nowrap text-[19px] font-semibold leading-none tabular-nums transition-colors duration-300 ${tone}`}
       >
-        {unavailable ? (
-          <span className="text-[13px] font-medium">{placeholder}</span>
-        ) : (
-          <>
-            {ms === null ? '--' : ms}
-            <span className="ml-px text-[10px] font-medium text-muted-foreground">ms</span>
-          </>
-        )}
+        {ms === null ? '--' : ms}
+        <span className="ml-px text-[10px] font-medium text-muted-foreground">ms</span>
       </span>
       <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
         {label}
@@ -42,14 +34,12 @@ function Metric({ label, ms, tone, placeholder }: MetricProps) {
 type ConnectionMetricsViewProps = {
   metrics: Metrics;
   visible: boolean;
-  loopback: boolean;
   renderHelpButton?: (key: string) => React.ReactNode;
 };
 
 export function ConnectionMetricsView({
   metrics,
   visible,
-  loopback,
   renderHelpButton,
 }: ConnectionMetricsViewProps) {
   if (!visible) return null;
@@ -66,7 +56,6 @@ export function ConnectionMetricsView({
         label="RTT"
         ms={metrics.networkRttMs}
         tone={bandColor(metrics.networkRttMs, 30, 80)}
-        placeholder={loopback ? 'n/a' : undefined}
       />
       <span aria-hidden="true" className="readout-divider w-px self-stretch" />
       <Metric label="Jitter" ms={metrics.jitterMs} tone={bandColor(metrics.jitterMs, 10, 25)} />
@@ -82,12 +71,10 @@ type ConnectionMetricsProps = {
 export function ConnectionMetrics({ renderHelpButton }: ConnectionMetricsProps = {}) {
   const metrics = useAppStore((state) => state.metrics);
   const status = useAppStore((state) => state.status);
-  const loopback = useAppStore((state) => state.networkLinkPair?.effective === 'adb');
   return (
     <ConnectionMetricsView
       metrics={metrics}
       visible={[Status.Connected, Status.Playing, Status.Paused].includes(status)}
-      loopback={loopback}
       renderHelpButton={renderHelpButton}
     />
   );
