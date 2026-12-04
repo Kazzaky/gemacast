@@ -9,6 +9,27 @@ if (-not $msiPath -or -not (Test-Path $msiPath)) {
     exit 1
 }
 
+# Regression guard: uninstall may remove only the two MSI-owned firewall rules,
+# never every rule associated with the executable (which could erase user policy).
+$productWxsPath = Join-Path $PSScriptRoot "..\..\wix\msi\Product.wxs"
+if (-not (Test-Path -LiteralPath $productWxsPath)) {
+    Write-Error "Could not find MSI source for firewall cleanup regression check: $productWxsPath"
+    exit 1
+}
+$productWxs = Get-Content -LiteralPath $productWxsPath -Raw
+if ($productWxs -match 'firewall delete rule name=all') {
+    Write-Error "MSI uninstall must not delete all firewall rules associated with gemacast-pc.exe"
+    exit 1
+}
+foreach ($protocol in @("TCP", "UDP")) {
+    $expectedRule = "firewall delete rule name=&quot;Gemacast ($protocol)&quot; program=&quot;[INSTALLFOLDER]gemacast-pc.exe&quot;"
+    if (-not $productWxs.Contains($expectedRule)) {
+        Write-Error "MSI firewall cleanup is missing the exact Gemacast ($protocol) rule filter"
+        exit 1
+    }
+}
+Write-Host "PASS: MSI uninstall cleanup is limited to Gemacast-owned firewall rules"
+
 $regKey = "HKLM:\SOFTWARE\EchaApriliyanto\Gemacast"
 
 # The block the installer excludes from ephemeral allocation. Mirrors
