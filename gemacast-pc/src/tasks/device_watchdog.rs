@@ -1,7 +1,7 @@
 //! Periodically evicts devices that stop sending probe heartbeats.
 //!
 //! Every connected device must send periodic probes to stay registered. This
-//! includes ADB/loopback players so a failed WebSocket or audio socket cannot
+//! includes loopback clients so a failed WebSocket or audio socket cannot
 //! leave a permanent registry entry behind.
 
 use std::sync::Arc;
@@ -137,7 +137,7 @@ mod tests {
     async fn should_evict_stale_loopback_device() {
         let registry = MockDeviceRegistry::new();
         registry.add_device_with_last_seen(
-            "adb-dev",
+            "loopback-device",
             "127.0.0.1:5000",
             Instant::now() - Duration::from_secs(60),
         );
@@ -156,6 +156,6 @@ mod tests {
 
         assert_eq!(tray.take_calls().len(), 1);
         assert_eq!(audio.take_calls().len(), 1);
-        assert!(!registry.contains("adb-dev"));
+        assert!(!registry.contains("loopback-device"));
     }
 }
