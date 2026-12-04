@@ -67,15 +67,15 @@
          chance of a console window. Return="ignore" already tolerates "no rules matched". -->
     <CustomAction Id="RemoveFirewallRules" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]netsh.exe advfirewall firewall delete rule name=all program=&quot;[INSTALLFOLDER]gemacast-pc.exe&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
 
-    <!-- Exclude 23555-23559 from ephemeral allocation, so Windows cannot hand one of our
-         ports to another program's outbound socket and leave us unable to bind. The block
-         is already below the 49152 default, so this only matters where the dynamic range
-         was widened downward. Same deferred/no-impersonate shape as above to stay
-         window-free; Return="ignore" tolerates an exclusion that already exists. -->
-    <CustomAction Id="ReservePortsTcp" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]netsh.exe int ipv4 add excludedportrange protocol=tcp startport=23555 numberofports=5 store=persistent" Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="ReservePortsUdp" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]netsh.exe int ipv4 add excludedportrange protocol=udp startport=23555 numberofports=5 store=persistent" Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="UnreservePortsTcp" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]netsh.exe int ipv4 delete excludedportrange protocol=tcp startport=23555 numberofports=5 store=persistent" Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="UnreservePortsUdp" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]netsh.exe int ipv4 delete excludedportrange protocol=udp startport=23555 numberofports=5 store=persistent" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- The helper is installed in a protected ProgramData directory, not INSTALLFOLDER.
+         A custom install path can be writable by a standard user; executing a script from
+         there as SYSTEM would create a local privilege-escalation opportunity. -->
+    <CustomAction Id="ManagePortReservationsInstall" Directory="INSTALLFOLDER"
+                  ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[CommonAppDataFolder]GemacastInstaller\gemacast-port-reservations.ps1&quot; -Action Install"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="ManagePortReservationsUninstall" Directory="INSTALLFOLDER"
+                  ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[CommonAppDataFolder]GemacastInstaller\gemacast-port-reservations.ps1&quot; -Action Uninstall"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
 
     <InstallExecuteSequence>
       <!-- Util schedules this before InstallFiles (4000) by default, which is too late
@@ -88,11 +88,10 @@
            _X64 suffix tracks InstallerPlatform in msi.wixproj. -->
       <Custom Action="override Wix4CloseApplications_X64" After="InstallInitialize" />
       <Custom Action="RemoveFirewallRules" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
-      <!-- Last, so nothing is still bound in the range netsh has to exclude. -->
-      <Custom Action="ReservePortsTcp" Before="InstallFinalize" Condition="NOT REMOVE" />
-      <Custom Action="ReservePortsUdp" After="ReservePortsTcp" Condition="NOT REMOVE" />
-      <Custom Action="UnreservePortsTcp" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
-      <Custom Action="UnreservePortsUdp" After="UnreservePortsTcp" Condition="REMOVE=&quot;ALL&quot;" />
+      <!-- The helper records ownership only when it creates a previously absent range.
+           Keep the uninstall action before RemoveFiles so its protected helper still exists. -->
+      <Custom Action="ManagePortReservationsUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="ManagePortReservationsInstall" Before="InstallFinalize" Condition="NOT REMOVE" />
     </InstallExecuteSequence>
 
     <!-- Reference our custom WixUI sequence from CustomUI.wxs -->
@@ -112,6 +111,11 @@
 
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ApplicationProgramsFolder" Name="Gemacast" />
+    </StandardDirectory>
+
+    <!-- The port helper must not be executable from a user-writable custom install path. -->
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="GemacastInstallerDataFolder" Name="GemacastInstaller" />
     </StandardDirectory>
 
     <!-- ===== Application Files ===== -->
@@ -178,6 +182,21 @@
       <Directory Id="BinSubfolder" Name="bin" />
     </DirectoryRef>
 
+    <!-- SYSTEM and Administrators may modify this helper; Users may only read/execute it.
+         The protected DACL prevents inherited write access from a custom ProgramData ACL. -->
+    <DirectoryRef Id="GemacastInstallerDataFolder">
+      <Component Id="PortReservationManager" Guid="*">
+        <CreateFolder>
+          <PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)" />
+        </CreateFolder>
+        <File Id="PortReservationHelperFile"
+              Source="$(var.SourceDir)\gemacast-port-reservations.ps1"
+              KeyPath="yes">
+          <PermissionEx Sddl="D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;BU)" />
+        </File>
+      </Component>
+    </DirectoryRef>
+
     <!-- ===== Start Menu Shortcut (always installed) ===== -->
 
     <DirectoryRef Id="ApplicationProgramsFolder">
@@ -220,6 +239,7 @@
       <ComponentGroupRef Id="ProductComponents" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="DesktopShortcut" />
+      <ComponentRef Id="PortReservationManager" />
     </Feature>
 
     <!-- ===== Add/Remove Programs ===== -->
