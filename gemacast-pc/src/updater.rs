@@ -35,6 +35,63 @@ pub fn platform_key() -> Option<&'static str> {
     return None;
 }
 
+#[cfg(target_os = "linux")]
+fn replace_binary_atomically(installer_path: &Path, target_path: &Path) -> Result<(), String> {
+    use std::fs::{self, OpenOptions};
+    use std::io;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let parent = target_path
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = target_path
+        .file_name()
+        .ok_or_else(|| "The installed executable path has no file name".to_string())?;
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temporary_path = parent.join(format!(
+        ".{}.gemacast-update-{}-{stamp}.tmp",
+        file_name.to_string_lossy(),
+        std::process::id()
+    ));
+
+    let mut source = fs::File::open(installer_path)
+        .map_err(|error| format!("Failed to open downloaded update: {error}"))?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true).mode(0o600);
+    let mut staged = options.open(&temporary_path).map_err(|error| {
+        format!(
+            "Failed to create staged executable at {}: {error}",
+            temporary_path.display()
+        )
+    })?;
+
+    let stage_result = io::copy(&mut source, &mut staged)
+        .map(|_| ())
+        .and_then(|_| staged.set_permissions(fs::Permissions::from_mode(0o755)))
+        .and_then(|_| staged.sync_all());
+    if let Err(error) = stage_result {
+        drop(staged);
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!("Failed to stage the new executable: {error}"));
+    }
+    drop(staged);
+
+    if let Err(error) = fs::rename(&temporary_path, target_path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(format!(
+            "Failed to atomically replace binary at {}: {error}",
+            target_path.display()
+        ));
+    }
+
+    Ok(())
+}
+
 /// Launch the downloaded installer and return whether the caller should exit.
 ///
 /// On Windows this opens the `.msi` with the default handler.
@@ -49,32 +106,36 @@ pub fn install_update(installer_path: &Path) -> Result<bool, String> {
     #[cfg(target_os = "linux")]
     {
         use std::path::PathBuf;
-        // For Linux AppImage: replace the original binary and restart.
-        let target_path = if let Ok(appimage_path) = std::env::var("APPIMAGE") {
+
+        // Resolve symlinks before the replacement so the staged file replaces
+        // the actual AppImage/executable rather than a symlink entry.
+        let target_path = if let Some(appimage_path) = std::env::var_os("APPIMAGE") {
             PathBuf::from(appimage_path)
         } else {
-            std::env::current_exe().unwrap_or_else(|_| PathBuf::from("gemacast-pc"))
+            std::env::current_exe()
+                .map_err(|error| format!("Failed to locate the current executable: {error}"))?
         };
-
-        // Make the downloaded AppImage executable.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ =
-                std::fs::set_permissions(installer_path, std::fs::Permissions::from_mode(0o755));
-        }
-
-        std::fs::copy(installer_path, &target_path).map_err(|e| {
+        let target_path = target_path.canonicalize().map_err(|error| {
             format!(
-                "Failed to replace binary at {}: {}",
-                target_path.display(),
-                e
+                "Failed to resolve installed executable {}: {error}",
+                target_path.display()
             )
         })?;
+        if !target_path.is_file() {
+            return Err(format!(
+                "Installed executable is not a regular file: {}",
+                target_path.display()
+            ));
+        }
 
-        // Restart the application.
-        let _ = gemacast_core::process::quiet_command(target_path).spawn();
-        // Signal to the caller that we must exit NOW (the new binary is running).
+        // Copy to a private staging file beside the running executable, then
+        // rename atomically. In-place copy can fail with ETXTBSY on Linux.
+        replace_binary_atomically(installer_path, &target_path)?;
+
+        gemacast_core::process::quiet_command(target_path.clone())
+            .spawn()
+            .map_err(|error| format!("Updated binary was replaced but could not be restarted: {error}"))?;
+
         Ok(true)
     }
 
@@ -111,5 +172,40 @@ mod tests {
         if let Some(key) = platform_key() {
             assert!(!key.is_empty());
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn binary_replacement_stages_and_atomically_publishes_executable() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "gemacast-updater-replace-{}-{stamp}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+
+        let source = directory.join("new.AppImage");
+        let target = directory.join("gemacast-pc");
+        std::fs::write(&source, b"verified new executable").unwrap();
+        std::fs::write(&target, b"old running executable").unwrap();
+
+        replace_binary_atomically(&source, &target).unwrap();
+
+        assert_eq!(
+            std::fs::read(&target).unwrap(),
+            b"verified new executable"
+        );
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }
