@@ -15,9 +15,9 @@
 //! reaches nobody in the builds users actually download.
 //!
 //! Discovery + streaming need three **inbound** LAN openings: UDP
-//! [`Ports::DISCOVERY`], UDP [`Ports::AUDIO_UDP`], TCP [`Ports::CONTROL`]. The
-//! ADB/USB transport is loopback (`adb reverse`) and needs none of them, which
-//! is why the hint always offers USB as the no-firewall escape hatch.
+//! [`Ports::DISCOVERY`], UDP [`Ports::AUDIO_UDP`], TCP [`Ports::CONTROL`]. Both
+//! Wi-Fi and USB/RNDIS tethering use the same IP transport and therefore need
+//! the same firewall openings on the network interface carrying that traffic.
 //!
 //! The decision logic is a set of pure functions unit-tested on every platform;
 //! only the process-shelling glue is Linux-gated. On uncertainty (daemon
@@ -110,6 +110,13 @@ fn iptables_rule_accepts(rules: &str, chain: &str, port: u16, proto: Proto) -> b
 /// Whether iptables has an accepting path for every required inbound port.
 /// Understands both direct INPUT rules and Gemacast's dedicated chain.
 fn iptables_blocks(rules: &str) -> bool {
+    // Do not suggest bypassing a separate firewall manager's policy.
+    if rules.lines().any(|line| {
+        line.trim() == "-N ufw-before-input" || line.trim() == "-N ufw-user-input"
+    }) {
+        return false;
+    }
+
     if rules.lines().any(|line| line.trim() == "-P INPUT ACCEPT") {
         return false;
     }
@@ -177,7 +184,7 @@ fn firewall_advice(
     }
     msg.push_str(
         "\n\nDirect iptables commands are runtime rules and may need a separate persistence setup.\n\
-         Or connect over USB instead, which needs no firewall change.",
+         USB tethering uses the same IP ports, so its network interface must be allowed too.",
     );
 
     Some(msg)
@@ -355,6 +362,11 @@ mod tests {
         #[test]
         fn passes_when_input_jumps_to_the_owned_gemacast_chain() {
             assert!(!iptables_blocks(&gemacast_chain_rules()));
+        }
+
+        #[test]
+        fn stays_silent_when_ufw_manages_the_kernel_chains() {
+            assert!(!iptables_blocks("-P INPUT DROP\\n-N ufw-before-input\\n"));
         }
 
         #[test]

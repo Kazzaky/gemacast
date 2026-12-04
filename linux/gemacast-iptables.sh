@@ -35,6 +35,9 @@ start_family() {
     # Detect its kernel chains directly; no UFW command is executed.
     if "$binary" -w -S ufw-before-input >/dev/null 2>&1 ||
        "$binary" -w -S ufw-user-input >/dev/null 2>&1; then
+        # Remove only our previously recorded chain before handing control
+        # back to the separately managed firewall.
+        stop_family "$binary" "$family"
         echo "Gemacast: UFW-managed $family rules detected; leaving this firewall untouched." >&2
         return 0
     fi

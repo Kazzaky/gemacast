@@ -129,6 +129,7 @@ when firewalld is active. Otherwise, they install a dedicated Gemacast chain
 directly through `iptables` (and `ip6tables` when available), with a systemd
 unit restoring those rules at boot. Gemacast does not configure UFW and will
 not insert direct rules into a firewall that exposes UFW-managed kernel chains.
+USB tethering uses the same IP ports as Wi-Fi; it is not a firewall bypass.
 
 For manual setup on an iptables-managed host (for example, when using the
 portable AppImage), open the ports with:

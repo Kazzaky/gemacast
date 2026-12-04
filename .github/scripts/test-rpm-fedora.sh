@@ -33,12 +33,24 @@ else
   echo "PASS: no ADB runtime binary installed"
 fi
 
+# Verify the direct iptables helper and persistent systemd unit are installed.
+if [ -x /usr/libexec/gemacast/iptables.sh ]; then
+  echo "PASS: direct iptables helper installed"
+else
+  echo "FAIL: direct iptables helper missing"; ERRORS=$((ERRORS+1))
+fi
+if [ -f /usr/lib/systemd/system/gemacast-iptables.service ]; then
+  echo "PASS: iptables systemd unit installed"
+else
+  echo "FAIL: iptables systemd unit missing"; ERRORS=$((ERRORS+1))
+fi
+
 # Proof the scriptlet body actually ran, not just that alien carried its text.
 # rpm invokes %post with an install count in $1, never dpkg's "configure", so a
 # guard that only matches "configure" silently skips the whole firewall setup.
 # The sysctl drop-in is the cheapest observable the body writes; /proc/sys is
 # read-only in this container, so check the file rather than the live value.
-if [ -f /etc/sysctl.d/99-gemacast.conf ]; then
+if [ -f /etc/sysctl.d/99-gemacast-ports.conf ]; then
   echo "PASS: postinst scriptlet ran"
 else
   echo "FAIL: postinst scriptlet did not run - check its \$1 guard"; ERRORS=$((ERRORS+1))
@@ -82,7 +94,7 @@ else
   echo "PASS: gemacast-pc removed from PATH"
 fi
 
-if [ -f /etc/sysctl.d/99-gemacast.conf ]; then
+if [ -f /etc/sysctl.d/99-gemacast-ports.conf ]; then
   echo "FAIL: sysctl drop-in survived uninstall"; ERRORS=$((ERRORS+1))
 else
   echo "PASS: postrm scriptlet ran"
