@@ -71,10 +71,10 @@
          A custom install path can be writable by a standard user; executing a script from
          there as SYSTEM would create a local privilege-escalation opportunity. -->
     <CustomAction Id="ManagePortReservationsInstall" Directory="INSTALLFOLDER"
-                  ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[CommonAppDataFolder]GemacastInstaller\gemacast-port-reservations.ps1&quot; -Action Install"
+                  ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[CommonAppDataFolder]GemacastInstaller\gemacast-port-reservations.ps1&quot; -Action Install"
                   Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="ManagePortReservationsUninstall" Directory="INSTALLFOLDER"
-                  ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[CommonAppDataFolder]GemacastInstaller\gemacast-port-reservations.ps1&quot; -Action Uninstall"
+                  ExeCommand="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File &quot;[CommonAppDataFolder]GemacastInstaller\gemacast-port-reservations.ps1&quot; -Action Uninstall"
                   Execute="deferred" Impersonate="no" Return="ignore" />
 
     <InstallExecuteSequence>
