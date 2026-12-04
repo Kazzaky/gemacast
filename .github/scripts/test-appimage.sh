@@ -7,7 +7,16 @@ VERSION="${VERSION:?VERSION is required}"
 ARCH="${ARCH:?ARCH is required}"
 
 APPIMAGE="gemacast-pc-${VERSION}-${ARCH}.AppImage"
+APPIMAGE_PATH="$(cd "$(dirname "$APPIMAGE")" && pwd)/$(basename "$APPIMAGE")"
 ERRORS=0
+
+# AppImage's --appimage-extract creates ./squashfs-root. Run it inside a
+# unique private directory instead of deleting a predictable path in the
+# caller's working directory.
+TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/gemacast-appimage-test.XXXXXX")
+trap 'rm -rf -- "$TEST_ROOT"' EXIT
+EXTRACT_DIR="$TEST_ROOT/extract"
+mkdir -p "$EXTRACT_DIR"
 
 if [ ! -f "$APPIMAGE" ]; then
   echo "::error::$APPIMAGE not found"
@@ -31,15 +40,18 @@ else
   echo "FAIL: AppImage doesn't appear to be a valid binary"; ERRORS=$((ERRORS+1))
 fi
 
-# Extract and verify contents
-./"$APPIMAGE" --appimage-extract 2>/dev/null || true
-if [ -f squashfs-root/usr/bin/gemacast-pc ]; then
+# Extract and verify contents in a private temporary directory.
+(
+  cd "$EXTRACT_DIR"
+  "$APPIMAGE_PATH" --appimage-extract >/dev/null 2>&1
+)
+if [ -f "$EXTRACT_DIR/squashfs-root/usr/bin/gemacast-pc" ]; then
   echo "PASS: gemacast-pc binary found inside AppImage"
 else
   echo "FAIL: gemacast-pc binary not found inside AppImage"; ERRORS=$((ERRORS+1))
 fi
 
-if [ -e squashfs-root/usr/bin/adb ]; then
+if [ -e "$EXTRACT_DIR/squashfs-root/usr/bin/adb" ]; then
   echo "FAIL: unexpected ADB binary bundled inside AppImage"; ERRORS=$((ERRORS+1))
 else
   echo "PASS: no ADB binary is bundled"
@@ -48,7 +60,7 @@ fi
 # Smoke test: run under xvfb
 echo ""
 echo "Smoke test: running AppImage under xvfb..."
-xvfb-run --auto-servernum ./"$APPIMAGE" --appimage-extract-and-run &
+xvfb-run --auto-servernum "$APPIMAGE_PATH" --appimage-extract-and-run &
 PID=$!
 sleep 5
 
@@ -59,8 +71,6 @@ if kill -0 $PID 2>/dev/null; then
 else
   echo "FAIL: AppImage process exited prematurely"; ERRORS=$((ERRORS+1))
 fi
-
-rm -rf squashfs-root
 
 if [ $ERRORS -gt 0 ]; then
   echo "=== $ERRORS AppImage check(s) failed ==="
