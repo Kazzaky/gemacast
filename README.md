@@ -127,7 +127,8 @@ RTT traffic to that sender port. Firewalls must allow the audio flow and replies
 Linux packages use the native [firewalld service](linux/gemacast.firewalld.xml)
 when firewalld is active. Otherwise, they install a dedicated Gemacast chain
 directly through `iptables` (and `ip6tables` when available), with a systemd
-unit restoring those rules at boot. Gemacast does not configure UFW.
+unit restoring those rules at boot. Gemacast does not configure UFW and will
+not insert direct rules into a firewall that exposes UFW-managed kernel chains.
 
 For manual setup on an iptables-managed host (for example, when using the
 portable AppImage), open the ports with:

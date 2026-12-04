@@ -241,6 +241,7 @@ def run_script_syntax_checks() -> None:
         ROOT / "docker" / "entrypoint.sh",
         ROOT / "linux" / "deb-postinst.sh",
         ROOT / "linux" / "deb-postrm.sh",
+        ROOT / "linux" / "gemacast-iptables.sh",
     ]
 
     def find_git_tool(name: str, windows_name: str) -> str | None:

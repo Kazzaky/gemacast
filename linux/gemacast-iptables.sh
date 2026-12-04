@@ -31,6 +31,14 @@ start_family() {
         return 0
     fi
 
+    # Do not bypass an active UFW policy by inserting an earlier INPUT jump.
+    # Detect its kernel chains directly; no UFW command is executed.
+    if "$binary" -w -S ufw-before-input >/dev/null 2>&1 ||
+       "$binary" -w -S ufw-user-input >/dev/null 2>&1; then
+        echo "Gemacast: UFW-managed $family rules detected; leaving this firewall untouched." >&2
+        return 0
+    fi
+
     # Never adopt or modify a chain that existed before Gemacast recorded
     # ownership. This avoids taking over an administrator's identically named
     # chain.
@@ -121,6 +129,10 @@ case "${1:-}" in
             exit 0
         fi
         if firewalld_is_active; then
+            # Clean up only previously recorded Gemacast chains before handing
+            # all new firewall management back to firewalld.
+            stop_family iptables ipv4
+            stop_family ip6tables ipv6
             echo "Gemacast: firewalld is active; using its native Gemacast service instead of direct iptables rules."
             exit 0
         fi

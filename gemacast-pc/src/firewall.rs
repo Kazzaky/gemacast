@@ -99,7 +99,7 @@ fn iptables_rule_accepts(rules: &str, chain: &str, port: u16, proto: Proto) -> b
             .any(|pair| pair[0] == "-p" && pair[1] == proto.as_str());
         let has_port = fields
             .windows(2)
-            .any(|pair| pair[0] == "--dport" && pair[1] == port.to_string());
+            .any(|pair| pair[0] == "--dport" && pair[1].parse::<u16>() == Ok(port));
         let accepts = fields
             .windows(2)
             .any(|pair| pair[0] == "-j" && pair[1] == "ACCEPT");
@@ -152,31 +152,31 @@ fn firewall_advice(
     let ctrl = Ports::CONTROL;
 
     let mut msg = String::from(
-        "This PC's firewall looks like it is blocking Gemacast. Your phone may not find \\
-         this PC, or may connect but play no audio.\\n\\nOpen the ports by running:",
+        "This PC's firewall looks like it is blocking Gemacast. Your phone may not find \
+         this PC, or may connect but play no audio.\n\nOpen the ports by running:",
     );
     if firewalld_blocking {
         msg.push_str(&format!(
-            "\\n\\nfirewalld:\\nsudo firewall-cmd --permanent --add-port={disc}/udp \\
+            "\n\nfirewalld:\nsudo firewall-cmd --permanent --add-port={disc}/udp \
              --add-port={audio}/udp --add-port={ctrl}/tcp && sudo firewall-cmd --reload"
         ));
     }
     if iptables_v4_blocking {
         msg.push_str(&format!(
-            "\\n\\niptables (IPv4):\\nsudo iptables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\\n\\
-             sudo iptables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\\n\\
+            "\n\niptables (IPv4):\nsudo iptables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\n\
+             sudo iptables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\n\
              sudo iptables -I INPUT 1 -p tcp --dport {ctrl} -j ACCEPT"
         ));
     }
     if iptables_v6_blocking {
         msg.push_str(&format!(
-            "\\n\\nip6tables (IPv6):\\nsudo ip6tables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\\n\\
-             sudo ip6tables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\\n\\
+            "\n\nip6tables (IPv6):\nsudo ip6tables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\n\
+             sudo ip6tables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\n\
              sudo ip6tables -I INPUT 1 -p tcp --dport {ctrl} -j ACCEPT"
         ));
     }
     msg.push_str(
-        "\\n\\nDirect iptables commands are runtime rules and may need a separate persistence setup.\\n\\
+        "\n\nDirect iptables commands are runtime rules and may need a separate persistence setup.\n\
          Or connect over USB instead, which needs no firewall change.",
     );
 
@@ -331,7 +331,7 @@ mod tests {
 
         fn direct_rules() -> String {
             format!(
-                "-P INPUT DROP\\n-A INPUT -p udp -m udp --dport {} -j ACCEPT\\n-A INPUT -p udp -m udp --dport {} -j ACCEPT\\n-A INPUT -p tcp -m tcp --dport {} -j ACCEPT\\n",
+                "-P INPUT DROP\n-A INPUT -p udp -m udp --dport {} -j ACCEPT\n-A INPUT -p udp -m udp --dport {} -j ACCEPT\n-A INPUT -p tcp -m tcp --dport {} -j ACCEPT\n",
                 Ports::DISCOVERY,
                 Ports::AUDIO_UDP,
                 Ports::CONTROL
@@ -340,7 +340,7 @@ mod tests {
 
         fn gemacast_chain_rules() -> String {
             format!(
-                "-P INPUT DROP\\n-A INPUT -m comment --comment gemacast-input -j GEMACAST\\n-N GEMACAST\\n-A GEMACAST -p udp -m udp --dport {} -m comment --comment gemacast-discovery -j ACCEPT\\n-A GEMACAST -p udp -m udp --dport {} -m comment --comment gemacast-audio -j ACCEPT\\n-A GEMACAST -p tcp -m tcp --dport {} -m comment --comment gemacast-control -j ACCEPT\\n",
+                "-P INPUT DROP\n-A INPUT -m comment --comment gemacast-input -j GEMACAST\n-N GEMACAST\n-A GEMACAST -p udp -m udp --dport {} -m comment --comment gemacast-discovery -j ACCEPT\n-A GEMACAST -p udp -m udp --dport {} -m comment --comment gemacast-audio -j ACCEPT\n-A GEMACAST -p tcp -m tcp --dport {} -m comment --comment gemacast-control -j ACCEPT\n",
                 Ports::DISCOVERY,
                 Ports::AUDIO_UDP,
                 Ports::CONTROL
@@ -359,13 +359,13 @@ mod tests {
 
         #[test]
         fn treats_accept_default_policy_as_unblocked() {
-            assert!(!iptables_blocks("-P INPUT ACCEPT\\n"));
+            assert!(!iptables_blocks("-P INPUT ACCEPT\n"));
         }
 
         #[test]
         fn blocks_when_a_required_port_is_missing() {
             let rules = format!(
-                "-P INPUT DROP\\n-A INPUT -p udp --dport {} -j ACCEPT\\n",
+                "-P INPUT DROP\n-A INPUT -p udp --dport {} -j ACCEPT\n",
                 Ports::DISCOVERY
             );
             assert!(iptables_blocks(&rules));
@@ -374,7 +374,7 @@ mod tests {
         #[test]
         fn does_not_accept_a_port_opened_for_the_wrong_protocol() {
             let rules = format!(
-                "-P INPUT DROP\\n-A INPUT -p tcp --dport {} -j ACCEPT\\n",
+                "-P INPUT DROP\n-A INPUT -p tcp --dport {} -j ACCEPT\n",
                 Ports::DISCOVERY
             );
             assert!(iptables_blocks(&rules));
@@ -383,7 +383,7 @@ mod tests {
         #[test]
         fn does_not_trust_a_gemacast_chain_without_an_input_jump() {
             let rules = gemacast_chain_rules().replace(
-                "-A INPUT -m comment --comment gemacast-input -j GEMACAST\\n",
+                "-A INPUT -m comment --comment gemacast-input -j GEMACAST\n",
                 ""
             );
             assert!(iptables_blocks(&rules));
@@ -421,27 +421,27 @@ mod tests {
 
         #[test]
         fn warns_with_the_ipv4_iptables_fix_when_iptables_blocks() {
-            let msg = firewall_advice(None, Some("-P INPUT DROP\\n"), None).unwrap();
+            let msg = firewall_advice(None, Some("-P INPUT DROP\n"), None).unwrap();
             assert!(msg.contains("sudo iptables -I INPUT"));
             assert!(!msg.contains("ufw"));
         }
 
         #[test]
         fn warns_with_the_ipv6_iptables_fix_when_ip6tables_blocks() {
-            let msg = firewall_advice(None, None, Some("-P INPUT DROP\\n")).unwrap();
+            let msg = firewall_advice(None, None, Some("-P INPUT DROP\n")).unwrap();
             assert!(msg.contains("sudo ip6tables -I INPUT"));
         }
 
         #[test]
         fn active_firewalld_remains_authoritative() {
-            let msg = firewall_advice(Some(("ssh", "")), Some("-P INPUT ACCEPT\\n"), None).unwrap();
+            let msg = firewall_advice(Some(("ssh", "")), Some("-P INPUT ACCEPT\n"), None).unwrap();
             assert!(msg.contains("firewall-cmd"));
             assert!(!msg.contains("iptables -I INPUT"));
         }
 
         #[test]
         fn formats_commands_on_separate_unindented_lines() {
-            let msg = firewall_advice(None, Some("-P INPUT DROP\\n"), None).unwrap();
+            let msg = firewall_advice(None, Some("-P INPUT DROP\n"), None).unwrap();
             assert!(!msg.lines().any(|line| line.starts_with(' ')));
             assert!(msg.lines().any(|line| line.starts_with("sudo iptables -I INPUT")));
         }
