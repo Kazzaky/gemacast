@@ -178,10 +178,21 @@ if (-not (Test-Path -LiteralPath $script:NetshPath)) {
     throw "netsh.exe was not found at $script:NetshPath"
 }
 
+$errors = @()
 foreach ($protocol in @("tcp", "udp")) {
-    if ($Action -eq "Install") {
-        Set-UpPortRange -Protocol $protocol
-    } else {
-        Remove-OwnedPortRange -Protocol $protocol
+    try {
+        if ($Action -eq "Install") {
+            Set-UpPortRange -Protocol $protocol
+        } else {
+            Remove-OwnedPortRange -Protocol $protocol
+        }
+    } catch {
+        $message = "Gemacast $Action action failed for the $protocol reservation: $_"
+        $errors += $message
+        Write-Warning $message
     }
+}
+
+if ($errors.Count -gt 0) {
+    throw ($errors -join [Environment]::NewLine)
 }
