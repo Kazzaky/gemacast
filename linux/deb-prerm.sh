@@ -1,3 +1,8 @@
+#!/bin/sh
+# Gemacast .deb prerm / RPM %preun — stop the unit before package files vanish.
+#
+# RPM calls %preun with $1=0 on final removal and a positive value on upgrade.
+# dpkg calls prerm with "remove" on removal and "upgrade" during upgrades.
 set -e
 
 STATE_PARENT=/var/lib/gemacast
