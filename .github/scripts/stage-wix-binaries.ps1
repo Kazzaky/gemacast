@@ -19,6 +19,11 @@ if (-not $exe) {
 Copy-Item $exe.FullName -Destination $stagingDir
 Write-Host "Staged: gemacast-pc.exe"
 
+# Include the trusted, machine-protected port reservation manager in the MSI.
+$portHelper = (Resolve-Path (Join-Path $PSScriptRoot "..\..\wix\msi\port-reservations.ps1")).Path
+Copy-Item $portHelper -Destination (Join-Path $stagingDir "gemacast-port-reservations.ps1")
+Write-Host "Staged: gemacast-port-reservations.ps1"
+
 # Refuse an archive containing legacy ADB runtime binaries.
 $legacyFiles = Get-ChildItem -Path $distExtracted -Recurse -File |
     Where-Object { $_.Name -in @("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll") }
