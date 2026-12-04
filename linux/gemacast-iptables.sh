@@ -9,14 +9,18 @@ STATE_DIR=$STATE_PARENT/package-state
 CHAIN=GEMACAST
 INPUT_COMMENT=gemacast-input
 
-state_is_safe() {
-    [ -d "$STATE_PARENT" ] &&
-    [ ! -L "$STATE_PARENT" ] &&
-    [ "$(stat -c '%u' "$STATE_PARENT" 2>/dev/null || true)" = 0 ] &&
-    case "$(stat -c '%a' "$STATE_PARENT" 2>/dev/null || true)" in
-        [0-7][0145][0145]) ;;
+state_parent_is_safe() {
+    [ -d "$STATE_PARENT" ] && [ ! -L "$STATE_PARENT" ] || return 1
+    [ "$(stat -c '%u' "$STATE_PARENT" 2>/dev/null || true)" = 0 ] || return 1
+    parent_mode=$(stat -c '%a' "$STATE_PARENT" 2>/dev/null || true)
+    case "$parent_mode" in
+        [0-7][0145][0145]) return 0 ;;
         *) return 1 ;;
     esac
+}
+
+state_is_safe() {
+    state_parent_is_safe &&
     [ -d "$STATE_DIR" ] &&
     [ ! -L "$STATE_DIR" ] &&
     [ "$(stat -c '%u' "$STATE_DIR" 2>/dev/null || true)" = 0 ] &&
