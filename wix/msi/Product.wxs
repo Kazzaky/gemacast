@@ -88,9 +88,9 @@
            _X64 suffix tracks InstallerPlatform in msi.wixproj. -->
       <Custom Action="override Wix4CloseApplications_X64" After="InstallInitialize" />
       <Custom Action="RemoveFirewallRules" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
-      <!-- The helper records ownership only when it creates a previously absent range.
-           Keep the uninstall action before RemoveFiles so its protected helper still exists. -->
-      <Custom Action="ManagePortReservationsUninstall" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <!-- Read ownership markers before RemoveRegistryValues removes the Gemacast HKLM key.
+           The helper itself lives in ProgramData and remains available until RemoveFiles. -->
+      <Custom Action="ManagePortReservationsUninstall" Before="RemoveRegistryValues" Condition="REMOVE=&quot;ALL&quot;" />
       <Custom Action="ManagePortReservationsInstall" Before="InstallFinalize" Condition="NOT REMOVE" />
     </InstallExecuteSequence>
 
@@ -194,6 +194,7 @@
               KeyPath="yes">
           <PermissionEx Sddl="D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;BU)" />
         </File>
+        <RemoveFolder Id="RemoveGemacastInstallerDataFolder" Directory="GemacastInstallerDataFolder" On="uninstall" />
       </Component>
     </DirectoryRef>
 
