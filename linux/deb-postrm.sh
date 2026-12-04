@@ -5,13 +5,26 @@
 # Upgrade scriptlets are deliberately left untouched.
 set -e
 
-STATE_DIR=/var/lib/gemacast/package-state
+STATE_PARENT=/var/lib/gemacast
+STATE_DIR=$STATE_PARENT/package-state
 SYSCTL_FILE=/etc/sysctl.d/99-gemacast-ports.conf
 SYSCTL_HASH_FILE=$STATE_DIR/sysctl-file.sha256
 
+state_parent_is_safe() {
+    [ -d "$STATE_PARENT" ] && [ ! -L "$STATE_PARENT" ] || return 1
+    parent_owner=$(stat -c '%u' "$STATE_PARENT" 2>/dev/null || true)
+    parent_mode=$(stat -c '%a' "$STATE_PARENT" 2>/dev/null || true)
+    [ "$parent_owner" = 0 ] || return 1
+    case "$parent_mode" in
+        [0-7][0145][0145]) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 case "$1" in
     remove|purge|0)
-        if [ -d "$STATE_DIR" ] && [ ! -L "$STATE_DIR" ] &&
+        if state_parent_is_safe &&
+           [ -d "$STATE_DIR" ] && [ ! -L "$STATE_DIR" ] &&
            [ "$(stat -c '%u' "$STATE_DIR" 2>/dev/null || true)" = 0 ] &&
            [ "$(stat -c '%a' "$STATE_DIR" 2>/dev/null || true)" = 700 ]; then
 
