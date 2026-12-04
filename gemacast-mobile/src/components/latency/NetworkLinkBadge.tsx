@@ -1,4 +1,4 @@
-import { Cable, Globe, HelpCircle, Usb, Wifi, type LucideIcon } from 'lucide-react';
+import { Globe, HelpCircle, Usb, Wifi, type LucideIcon } from 'lucide-react';
 import { Status, type NetworkLink, type NetworkLinkPairInfo } from '../../core/types';
 import { useAppStore } from '../../stores/app-store';
 
@@ -10,8 +10,6 @@ type LinkMeta = {
 
 function getLinkMeta(link: NetworkLink): LinkMeta {
   switch (link) {
-    case 'adb':
-      return { icon: Cable, label: 'ADB', color: 'text-accent-green' };
     case 'usbTether':
       return { icon: Usb, label: 'USB', color: 'text-accent-green' };
     case 'wifi5Ghz':
