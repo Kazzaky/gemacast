@@ -360,6 +360,9 @@ pub enum UpdaterError {
     #[error("failed to read update artifact stream")]
     ArtifactStreamFailed(#[source] reqwest::Error),
 
+    #[error("update artifact exceeds the maximum allowed size of {max_bytes} bytes")]
+    ArtifactTooLarge { max_bytes: u64 },
+
     #[error("failed to create update file at {path}")]
     CreateUpdateFile {
         path: String,
