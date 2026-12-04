@@ -18,6 +18,25 @@ trap 'rm -rf -- "$TEST_ROOT"' EXIT
 EXTRACT_DIR="$TEST_ROOT/extract"
 mkdir -p "$EXTRACT_DIR"
 
+# Guard the AppImage build toolchain against regressions to mutable, unverified
+# downloads. These checks are static and do not execute or download build tools.
+BUILD_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/build-appimage.sh"
+if grep -F 'releases/download/continuous' "$BUILD_SCRIPT" >/dev/null; then
+  echo "FAIL: AppImage build still downloads a mutable continuous release"
+  ERRORS=$((ERRORS+1))
+else
+  echo "PASS: AppImage build uses immutable release tags"
+fi
+if grep -F 'APPIMAGETOOL_SHA256=' "$BUILD_SCRIPT" >/dev/null &&
+   grep -F 'APPIMAGE_RUNTIME_SHA256=' "$BUILD_SCRIPT" >/dev/null &&
+   grep -F 'sha256sum --check --status' "$BUILD_SCRIPT" >/dev/null &&
+   grep -F -- '--runtime-file "$APPIMAGE_RUNTIME"' "$BUILD_SCRIPT" >/dev/null; then
+  echo "PASS: AppImage tool and runtime downloads are SHA-256 verified"
+else
+  echo "FAIL: AppImage build toolchain is missing checksum/runtime verification"
+  ERRORS=$((ERRORS+1))
+fi
+
 if [ ! -f "$APPIMAGE" ]; then
   echo "::error::$APPIMAGE not found"
   exit 1
