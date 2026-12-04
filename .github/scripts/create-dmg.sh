@@ -5,6 +5,9 @@ set -euo pipefail
 
 for VARIANT in x64 aarch64 universal; do
   DMG="gemacast-pc-${VARIANT}-apple-darwin.dmg"
+  # A failed create-dmg invocation must not be masked by a stale artifact from
+  # an earlier local build or retry.
+  rm -f -- "$DMG"
   create-dmg \
     --volname "Gemacast" \
     --volicon "gemacast-mobile/src-tauri/icons/icon.icns" \
