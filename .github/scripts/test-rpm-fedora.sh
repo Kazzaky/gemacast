@@ -49,6 +49,27 @@ if [ -x /var/lib/gemacast/package-state/iptables-helper.sh ]; then
 else
   echo "FAIL: protected uninstall helper missing"; ERRORS=$((ERRORS+1))
 fi
+if grep -Fq 'state_parent_is_safe()' /usr/libexec/gemacast/iptables.sh; then
+  echo "PASS: installed firewall helper validates the package-state parent"
+else
+  echo "FAIL: installed firewall helper does not validate the package-state parent"; ERRORS=$((ERRORS+1))
+fi
+
+STATE_PARENT_OWNER=$(stat -c '%u' /var/lib/gemacast 2>/dev/null || true)
+STATE_PARENT_MODE=$(stat -c '%a' /var/lib/gemacast 2>/dev/null || true)
+case "$STATE_PARENT_MODE" in
+  [0-7][0145][0145])
+    if [ "$STATE_PARENT_OWNER" = 0 ]; then
+      echo "PASS: package-state parent is root-owned and not group/world writable"
+    else
+      echo "FAIL: package-state parent is not root-owned"; ERRORS=$((ERRORS+1))
+    fi
+    ;;
+  *)
+    echo "FAIL: package-state parent is group/world writable or has unexpected mode ($STATE_PARENT_MODE)"
+    ERRORS=$((ERRORS+1))
+    ;;
+esac
 
 # Proof the scriptlet body actually ran, not just that alien carried its text.
 # rpm invokes %post with an install count in $1, never dpkg's "configure", so a
