@@ -218,23 +218,30 @@ impl CommandHandler {
                 }
             };
 
-            let filename = info
-                .download_url
-                .rsplit('/')
-                .next()
-                .unwrap_or("gemacast-update");
-
-            let dir = std::env::temp_dir().join("gemacast-update");
+            // Use an OS-managed per-user cache directory rather than a predictable
+            // shared temporary path. Do not trust an existing file here: every
+            // candidate must pass the release-manifest SHA-256 check again.
+            let extension = match key {
+                "windows-x86_64" | "windows-aarch64" => "msi",
+                "darwin-x86_64" | "darwin-aarch64" => "dmg",
+                "linux-x86_64" | "linux-aarch64" => "AppImage",
+                _ => {
+                    tray.notify_update_failed(
+                        "Auto-updates are not supported on this platform".to_string(),
+                    );
+                    return;
+                }
+            };
+            let Some(cache_root) = dirs::cache_dir() else {
+                tray.notify_update_failed("Could not determine the user cache directory".into());
+                return;
+            };
+            let dir = cache_root.join("Gemacast").join("updates");
             if let Err(e) = std::fs::create_dir_all(&dir) {
                 tray.notify_update_failed(format!("Failed to create update directory: {e}"));
                 return;
             }
-            let file_path = dir.join(filename);
-
-            if file_path.exists() {
-                tray.notify_update_ready(info.version, file_path);
-                return;
-            }
+            let file_path = dir.join(format!("gemacast-update.{extension}"));
 
             let artifact = info.artifact();
             match UpdateDownloader::default()
