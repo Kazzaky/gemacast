@@ -4,11 +4,19 @@
 set -eu
 umask 077
 
-STATE_DIR=/var/lib/gemacast/package-state
+STATE_PARENT=/var/lib/gemacast
+STATE_DIR=$STATE_PARENT/package-state
 CHAIN=GEMACAST
 INPUT_COMMENT=gemacast-input
 
 state_is_safe() {
+    [ -d "$STATE_PARENT" ] &&
+    [ ! -L "$STATE_PARENT" ] &&
+    [ "$(stat -c '%u' "$STATE_PARENT" 2>/dev/null || true)" = 0 ] &&
+    case "$(stat -c '%a' "$STATE_PARENT" 2>/dev/null || true)" in
+        [0-7][0145][0145]) ;;
+        *) return 1 ;;
+    esac
     [ -d "$STATE_DIR" ] &&
     [ ! -L "$STATE_DIR" ] &&
     [ "$(stat -c '%u' "$STATE_DIR" 2>/dev/null || true)" = 0 ] &&
