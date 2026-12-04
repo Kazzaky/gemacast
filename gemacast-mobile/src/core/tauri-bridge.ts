@@ -95,8 +95,7 @@ export const tauriBridge = {
 
   getNetworkIdentifier: () => invoke<string>('get_network_identifier'),
 
-  getConnectionStatus: () =>
-    invoke<{ wifi: boolean; usb: boolean }>('get_connection_status'),
+  getConnectionStatus: () => invoke<{ wifi: boolean; usb: boolean }>('get_connection_status'),
 
   getAudioSources: (args: { ip: string }) =>
     invoke<[AudioSource[], StreamerCapabilities]>('get_audio_sources', args),
