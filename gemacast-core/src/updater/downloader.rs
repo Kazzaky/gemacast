@@ -210,11 +210,7 @@ impl DownloadedArtifact {
         self.append_limited(chunk, MAX_ARTIFACT_BYTES)
     }
 
-    fn append_limited(
-        &mut self,
-        chunk: &[u8],
-        max_bytes: u64,
-    ) -> Result<(), UpdaterError> {
+    fn append_limited(&mut self, chunk: &[u8], max_bytes: u64) -> Result<(), UpdaterError> {
         ensure_artifact_size(self.bytes_written, chunk.len() as u64, max_bytes)?;
 
         self.file
