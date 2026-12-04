@@ -51,6 +51,21 @@ function Invoke-PortExclusionChange($action, $proto) {
     }
 }
 
+function Restore-TestPortExclusions {
+    foreach ($proto in @("tcp", "udp")) {
+        if ($preexistingExclusions[$proto]) {
+            if (-not (Test-PortExclusion $proto)) {
+                Invoke-PortExclusionChange "add" $proto
+                if (-not (Test-PortExclusion $proto)) {
+                    throw "Could not restore the original $proto test reservation."
+                }
+            }
+        } elseif ($testCreatedExclusions[$proto] -and (Test-PortExclusion $proto)) {
+            Invoke-PortExclusionChange "delete" $proto
+        }
+    }
+}
+
 # First create a reservation that predates Gemacast. The custom-folder
 # install/uninstall cycle below must leave both externally owned reservations
 # untouched. Refuse to alter the runner if a different existing range overlaps.
@@ -83,12 +98,8 @@ foreach ($proto in @("tcp", "udp")) {
                 throw "netsh did not report the newly created $proto test reservation."
             }
         } catch {
-            # Undo any test reservations created earlier in this setup phase.
-            foreach ($cleanupProto in @("tcp", "udp")) {
-                if ($testCreatedExclusions[$cleanupProto] -and (Test-PortExclusion $cleanupProto)) {
-                    try { Invoke-PortExclusionChange "delete" $cleanupProto } catch { Write-Warning $_ }
-                }
-            }
+            # Restore the runner to its original state if setup of either protocol fails.
+            try { Restore-TestPortExclusions } catch { Write-Warning $_ }
             Write-Error $_
             exit 1
         }
@@ -107,6 +118,7 @@ $customDir = "$customRoot\Gemacast"
 
 $proc = Start-Process msiexec -ArgumentList "/i", "`"$msiPath`"", "/qn", "/norestart", "INSTALLROOT=`"$customRoot`"" -Wait -PassThru
 if ($proc.ExitCode -ne 0) {
+    try { Restore-TestPortExclusions } catch { Write-Warning $_ }
     Write-Error "Custom-folder install failed with exit code $($proc.ExitCode)"
     exit 1
 }
@@ -162,29 +174,16 @@ if ($remembered) {
     Write-Host "PASS: remembered install location removed"
 }
 
-# A pre-existing reservation must survive uninstall. Restore it if an older
-# installer unexpectedly removed it, so this test never leaves the runner changed.
+# A reservation present before this installation must survive its uninstall.
 foreach ($proto in @("tcp", "udp")) {
     if (-not (Test-PortExclusion $proto)) {
         $errors += "pre-existing $proto port reservation was removed by uninstall"
-        if ($preexistingExclusions[$proto]) {
-            try {
-                Invoke-PortExclusionChange "add" $proto
-            } catch {
-                $errors += "could not restore the original $proto port reservation: $_"
-            }
-        }
     }
-
-    # Remove only reservations created temporarily by this test. Original
-    # administrator-owned reservations are deliberately left in place.
-    if ($testCreatedExclusions[$proto] -and (Test-PortExclusion $proto)) {
-        try {
-            Invoke-PortExclusionChange "delete" $proto
-        } catch {
-            $errors += "could not clean up temporary $proto test reservation: $_"
-        }
-    }
+}
+try {
+    Restore-TestPortExclusions
+} catch {
+    $errors += "could not restore the test runner's original port reservations: $_"
 }
 
 if ($errors.Count -gt 0) {
