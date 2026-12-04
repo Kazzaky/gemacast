@@ -9,6 +9,29 @@ use super::retry::RetryPolicy;
 use crate::domain::error::UpdaterError;
 
 const RELEASE_PATH_PREFIX: &str = "/Kazzaky/gemacast/releases/download/";
+/// Generous ceiling for desktop installers and the universal Android APK.
+const MAX_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
+
+fn ensure_artifact_size(
+    current_bytes: u64,
+    incoming_bytes: u64,
+    max_bytes: u64,
+) -> Result<(), UpdaterError> {
+    let Some(total_bytes) = current_bytes.checked_add(incoming_bytes) else {
+        return Err(UpdaterError::ArtifactTooLarge { max_bytes });
+    };
+    if total_bytes > max_bytes {
+        return Err(UpdaterError::ArtifactTooLarge { max_bytes });
+    }
+    Ok(())
+}
+
+fn validate_content_length(content_length: Option<u64>) -> Result<(), UpdaterError> {
+    if let Some(content_length) = content_length {
+        ensure_artifact_size(0, content_length, MAX_ARTIFACT_BYTES)?;
+    }
+    Ok(())
+}
 
 pub(crate) fn approved_redirect_url(url: &reqwest::Url) -> bool {
     url.scheme() == "https"
@@ -84,6 +107,10 @@ impl UpdateDownloader {
     ) -> Result<(), UpdaterError> {
         let response = self.request_artifact(&artifact.download_url).await?;
         let content_length = response.content_length();
+        // Reject oversized downloads before creating a staging file when the
+        // server provides a length; the streamed-byte check below is mandatory
+        // because Content-Length can be absent or inaccurate.
+        validate_content_length(content_length)?;
         let mut stream = response.bytes_stream();
         let mut downloaded_file = DownloadedArtifact::create(destination)?;
         let mut progress = DownloadProgress::new(content_length, progress_sender);
@@ -94,8 +121,8 @@ impl UpdateDownloader {
             progress.record(chunk.len() as u64);
         }
 
-        // Only publish the final APK path after the complete file has been synced
-        // and its SHA-256 digest matches the release manifest fetched over HTTPS.
+        // Only publish the final artifact path after the complete file has been
+        // size-bounded, synced, and matched to the release manifest SHA-256 digest.
         let downloaded_bytes = downloaded_file.publish(&artifact.sha256, destination)?;
         progress.complete();
 
@@ -180,6 +207,16 @@ impl DownloadedArtifact {
     }
 
     fn append(&mut self, chunk: &[u8]) -> Result<(), UpdaterError> {
+        self.append_limited(chunk, MAX_ARTIFACT_BYTES)
+    }
+
+    fn append_limited(
+        &mut self,
+        chunk: &[u8],
+        max_bytes: u64,
+    ) -> Result<(), UpdaterError> {
+        ensure_artifact_size(self.bytes_written, chunk.len() as u64, max_bytes)?;
+
         self.file
             .as_mut()
             .expect("staging file remains open until publication")
@@ -348,6 +385,48 @@ mod url_tests {
         ] {
             assert!(validate_artifact_url(url).is_err(), "accepted {url}");
         }
+    }
+
+    #[test]
+    fn rejects_declared_artifact_sizes_over_the_limit() {
+        assert!(validate_content_length(None).is_ok());
+        assert!(validate_content_length(Some(MAX_ARTIFACT_BYTES)).is_ok());
+        assert!(matches!(
+            validate_content_length(Some(MAX_ARTIFACT_BYTES + 1)),
+            Err(crate::domain::error::UpdaterError::ArtifactTooLarge { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_streamed_bytes_over_the_limit_and_removes_partial_file() {
+        let root = std::env::temp_dir().join(format!(
+            "gemacast-update-size-limit-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let destination = root.join("gemacast-update.bin");
+
+        let staging_path;
+        {
+            let mut staged = DownloadedArtifact::create(&destination).unwrap();
+            staging_path = staged.path.clone();
+            staged.append_limited(b"1234", 4).unwrap();
+
+            let error = staged.append_limited(b"5", 4).unwrap_err();
+            assert!(matches!(
+                error,
+                crate::domain::error::UpdaterError::ArtifactTooLarge { max_bytes: 4 }
+            ));
+            assert_eq!(staged.bytes_written, 4);
+        }
+
+        assert!(!destination.exists());
+        assert!(!staging_path.exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
