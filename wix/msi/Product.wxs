@@ -169,9 +169,7 @@
                        Name="InstallDir"
                        Type="string" Value="[INSTALLFOLDER]" />
         <RemoveRegistryKey Id="RemoveGemacastKey" Root="HKCU" Key="Software\EchaApriliyanto\Gemacast" Action="removeOnUninstall" />
-        <RemoveRegistryKey Id="RemoveVendorKey" Root="HKCU" Key="Software\EchaApriliyanto" Action="removeOnUninstall" />
         <RemoveRegistryKey Id="RemoveGemacastKeyMachine" Root="HKLM" Key="Software\EchaApriliyanto\Gemacast" Action="removeOnUninstall" />
-        <RemoveRegistryKey Id="RemoveVendorKeyMachine" Root="HKLM" Key="Software\EchaApriliyanto" Action="removeOnUninstall" />
       </Component>
 
     </ComponentGroup>
