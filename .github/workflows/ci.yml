@@ -29,13 +29,15 @@ jobs:
           # RUSTSEC-2024-0436: paste (archived), via netlink-packet-core/netlink-packet-utils
           # RUSTSEC-2024-0370: proc-macro-error (unmaintained), via tauri
           # RUSTSEC-2025-0075,-0080,-0081,-0098,-0100: unic-* (unmaintained), via tauri
+          # RUSTSEC-2026-0543: chrono is unmaintained and has no patched upstream release; currently transitive via serde_with and wmi.
           # RUSTSEC-2024-0429: glib 0.18.5 uses a pinned Debian 0.18.5-7 backport.
           # cargo-audit still matches the crates.io version advisory; see patches/glib-0.18.5-rustsec-2024-0429.patch.
           ignore: >-
             RUSTSEC-2021-0119,
             RUSTSEC-2020-0168,RUSTSEC-2024-0436,RUSTSEC-2024-0370,
             RUSTSEC-2025-0075,RUSTSEC-2025-0080,RUSTSEC-2025-0081,
-            RUSTSEC-2025-0098,RUSTSEC-2025-0100,RUSTSEC-2024-0429
+            RUSTSEC-2025-0098,RUSTSEC-2025-0100,RUSTSEC-2024-0429,
+            RUSTSEC-2026-0543
 
   frontend:
     name: Frontend Checks (TypeScript / Tauri)

@@ -29,6 +29,7 @@ lto = "thin"
 
 [patch.crates-io]
 audiopus_sys = { path = "vendor/audiopus_sys" }
+tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
 # Backport of gtk-rs-core PR #2009 / Debian rust-glib-0.18 0.18.5-7 patch 0007.
 # The commit is pinned because upstream declined a 0.18.6 release; it only fixes
 # VariantStrIter's unsound FFI out-pointer from &p to &mut p.
