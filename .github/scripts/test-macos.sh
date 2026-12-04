@@ -9,6 +9,20 @@ set -euo pipefail
 VERSION="${VERSION:-${TEST_VERSION:-0.0.0}}"
 ERRORS=0
 
+# Use a private, unique temporary directory; never overwrite or delete a fixed
+# path in the shared /tmp namespace.
+TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/gemacast-macos-test.XXXXXX")
+TEST_APP="$TEST_ROOT/Gemacast-test.app"
+MOUNT_POINT=""
+
+cleanup() {
+  if [ -n "$MOUNT_POINT" ]; then
+    hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || hdiutil detach "$MOUNT_POINT" -force 2>/dev/null || true
+  fi
+  rm -rf -- "$TEST_ROOT"
+}
+trap cleanup EXIT
+
 # ── Verify .app bundle structure ─────────────────────────────────────────
 echo "=== Verifying .app Bundles ==="
 for VARIANT in x64 aarch64 universal; do
@@ -91,7 +105,7 @@ DMG="gemacast-pc-universal-apple-darwin.dmg"
 echo "Testing $DMG..."
 
 # Mount
-MOUNT_OUTPUT=$(hdiutil attach "$DMG" -nobrowse -noverify 2>&1)
+MOUNT_OUTPUT=$(hdiutil attach "$DMG" -nobrowse 2>&1)
 echo "$MOUNT_OUTPUT"
 MOUNT_POINT=$(echo "$MOUNT_OUTPUT" | grep -o '/Volumes/[^ ]*' | tail -1)
 if [ -z "$MOUNT_POINT" ]; then
@@ -110,13 +124,13 @@ fi
 
 # Simulate drag-to-install
 if [ -n "$APP_IN_DMG" ]; then
-  cp -R "$APP_IN_DMG" /tmp/Gemacast-test.app
+  cp -R "$APP_IN_DMG" "$TEST_APP"
   # Remove quarantine flag (unsigned app)
-  xattr -dr com.apple.quarantine /tmp/Gemacast-test.app 2>/dev/null || true
+  xattr -dr com.apple.quarantine "$TEST_APP" 2>/dev/null || true
 
   # Smoke test: start the binary
   echo "Smoke test: starting gemacast-pc from installed .app..."
-  /tmp/Gemacast-test.app/Contents/MacOS/gemacast-pc &
+  "$TEST_APP/Contents/MacOS/gemacast-pc" &
   PID=$!
   sleep 5
 
@@ -128,12 +142,16 @@ if [ -n "$APP_IN_DMG" ]; then
     echo "FAIL: gemacast-pc exited prematurely"; ERRORS=$((ERRORS+1))
   fi
 
-  rm -rf /tmp/Gemacast-test.app
 fi
 
 # Unmount
-hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || hdiutil detach "$MOUNT_POINT" -force 2>/dev/null || true
-echo "DMG unmounted"
+if hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || hdiutil detach "$MOUNT_POINT" -force 2>/dev/null; then
+  MOUNT_POINT=""
+  echo "DMG unmounted"
+else
+  echo "FAIL: Could not unmount DMG at $MOUNT_POINT"
+  ERRORS=$((ERRORS+1))
+fi
 
 # Verify all DMG files exist and are valid
 for V in x64 aarch64 universal; do
