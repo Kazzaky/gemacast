@@ -134,7 +134,9 @@ pub fn install_update(installer_path: &Path) -> Result<bool, String> {
 
         gemacast_core::process::quiet_command(target_path.clone())
             .spawn()
-            .map_err(|error| format!("Updated binary was replaced but could not be restarted: {error}"))?;
+            .map_err(|error| {
+                format!("Updated binary was replaced but could not be restarted: {error}")
+            })?;
 
         Ok(true)
     }
@@ -197,10 +199,7 @@ mod tests {
 
         replace_binary_atomically(&source, &target).unwrap();
 
-        assert_eq!(
-            std::fs::read(&target).unwrap(),
-            b"verified new executable"
-        );
+        assert_eq!(std::fs::read(&target).unwrap(), b"verified new executable");
         assert_eq!(
             std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
             0o755
