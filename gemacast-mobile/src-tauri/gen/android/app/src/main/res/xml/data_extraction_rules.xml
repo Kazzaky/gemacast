@@ -8,4 +8,8 @@
         <!-- Do not migrate trust pins without the non-exportable device-auth private key. -->
         <exclude domain="sharedpref" path="gemacast_trusted_pcs_v1.xml" />
     </device-transfer>
+    <cross-platform-transfer platform="ios">
+        <!-- PC trust pins are specific to the originating Android Keystore identity. -->
+        <exclude domain="sharedpref" path="gemacast_trusted_pcs_v1.xml" />
+    </cross-platform-transfer>
 </data-extraction-rules>
