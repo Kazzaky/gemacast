@@ -91,7 +91,7 @@ jobs:
             bash -n "$script"
           done
           sh -n docker/ci.sh docker/entrypoint.sh
-          sh -n linux/deb-postinst.sh linux/deb-postrm.sh
+          sh -n linux/deb-postinst.sh linux/deb-postrm.sh linux/gemacast-iptables.sh
 
   packaging-scripts-windows:
     name: Release PowerShell Script Syntax
