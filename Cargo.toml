@@ -30,12 +30,18 @@ lto = "thin"
 [patch.crates-io]
 audiopus_sys = { path = "vendor/audiopus_sys" }
 tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
-# Keep the gtk-rs-core 0.18 bindings on one pinned source revision. The glib
-# backport changes only VariantStrIter's unsound FFI out-pointer, but its
-# workspace crates use path dependencies; patch the wrappers that depend on
-# those bindings as well to avoid mixing Git and crates.io GTK types.
+# Keep gtk-rs-core 0.18 wrappers and their FFI crates on one pinned source.
+# The glib backport fixes VariantStrIter's unsound FFI out-pointer; its
+# workspace crates use path dependencies, so patch all core packages used by
+# the GTK stack to avoid mixing Git and crates.io GTK types.
 cairo-rs = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
+cairo-sys-rs = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
 gdk-pixbuf = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
+gdk-pixbuf-sys = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
 gio = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
+gio-sys = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
 glib = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
+glib-sys = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
+gobject-sys = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
 pango = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
+pango-sys = { git = "https://github.com/jcfs/gtk-rs-core", rev = "ea720152f28e293ef4362ee844ee5cc499f32d2a" }
