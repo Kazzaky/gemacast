@@ -44,18 +44,23 @@ case "$1" in
                 fi
             fi
 
-            # Delete only UFW rules that postinst successfully created.
-            if command -v ufw >/dev/null 2>&1; then
-                if [ -f "$STATE_DIR/ufw-udp-owned" ]; then
-                    if ufw delete allow 23555,23556/udp >/dev/null 2>&1; then
-                        rm -f "$STATE_DIR/ufw-udp-owned"
-                    fi
-                fi
-                if [ -f "$STATE_DIR/ufw-tcp-owned" ]; then
-                    if ufw delete allow 23559/tcp >/dev/null 2>&1; then
-                        rm -f "$STATE_DIR/ufw-tcp-owned"
-                    fi
-                fi
+            # Stop the persistent service first. The helper is also called
+            # directly so removal works on systems without a running systemd.
+            if command -v systemctl >/dev/null 2>&1; then
+                systemctl disable --now gemacast-iptables.service >/dev/null 2>&1 || true
+                systemctl daemon-reload >/dev/null 2>&1 || true
+            fi
+            iptables_helper=/usr/libexec/gemacast/iptables.sh
+            if [ -x "$iptables_helper" ]; then
+                "$iptables_helper" stop >/dev/null 2>&1 || true
+            fi
+
+            # Do not call UFW during upgrade or removal. Rules written by older
+            # releases are outside this version's ownership and need manual
+            # cleanup if UFW is still enabled on the host.
+            if [ -f "$STATE_DIR/ufw-udp-owned" ] || [ -f "$STATE_DIR/ufw-tcp-owned" ]; then
+                echo "Gemacast: legacy UFW rules from an earlier release were not changed; remove them manually if they are still active." >&2
+                rm -f "$STATE_DIR/ufw-udp-owned" "$STATE_DIR/ufw-tcp-owned"
             fi
 
             # Remove the dedicated sysctl drop-in only if its content is still

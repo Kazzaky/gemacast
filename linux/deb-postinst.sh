@@ -54,30 +54,27 @@ case "$1" in
                 esac
             fi
 
-            # Do not claim or later delete UFW rules that were already present.
-            if command -v ufw >/dev/null 2>&1; then
-                ufw_status=$(ufw status 2>/dev/null || true)
-                case "$ufw_status" in
-                    *"23555,23556/udp"*) ;;
-                    *)
-                        if ufw allow 23555,23556/udp >/dev/null 2>&1; then
-                            if ! : > "$STATE_DIR/ufw-udp-owned" 2>/dev/null; then
-                                ufw delete allow 23555,23556/udp >/dev/null 2>&1 || true
-                            fi
-                        fi
-                        ;;
-                esac
+            # Rules created by older releases through UFW are deliberately
+            # not modified here. The current package no longer manages UFW.
+            if [ -f "$STATE_DIR/ufw-udp-owned" ] || [ -f "$STATE_DIR/ufw-tcp-owned" ]; then
+                echo "Gemacast: legacy UFW rules from an earlier release may remain; this release does not manage UFW." >&2
+            fi
 
-                case "$ufw_status" in
-                    *"23559/tcp"*) ;;
-                    *)
-                        if ufw allow 23559/tcp >/dev/null 2>&1; then
-                            if ! : > "$STATE_DIR/ufw-tcp-owned" 2>/dev/null; then
-                                ufw delete allow 23559/tcp >/dev/null 2>&1 || true
-                            fi
-                        fi
-                        ;;
-                esac
+            # Use firewalld when its daemon is active; otherwise install the
+            # package-owned iptables chain and persist it with systemd.
+            iptables_helper=/usr/libexec/gemacast/iptables.sh
+            if [ -x "$iptables_helper" ]; then
+                if command -v systemctl >/dev/null 2>&1; then
+                    systemctl daemon-reload >/dev/null 2>&1 || true
+                    if ! systemctl enable --now gemacast-iptables.service >/dev/null 2>&1; then
+                        "$iptables_helper" start >/dev/null 2>&1 || true
+                    fi
+                else
+                    "$iptables_helper" start >/dev/null 2>&1 || true
+                    echo "Gemacast: systemd is unavailable; direct iptables rules may not survive reboot." >&2
+                fi
+            else
+                echo "Gemacast: iptables helper is missing; firewall rules were not installed." >&2
             fi
 
             # Reserve the port block at runtime and in a dedicated sysctl

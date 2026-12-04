@@ -14,10 +14,18 @@ mkdir -p "${PKG_NAME}/usr/bin"
 mkdir -p "${PKG_NAME}/usr/lib/firewalld/services"
 mkdir -p "${PKG_NAME}/usr/share/applications"
 mkdir -p "${PKG_NAME}/usr/share/icons/hicolor/256x256/apps"
+mkdir -p "${PKG_NAME}/usr/libexec/gemacast"
+mkdir -p "${PKG_NAME}/usr/lib/systemd/system"
 
 # Binary
 cp "${DIST_EXTRACTED}/gemacast-pc" "${PKG_NAME}/usr/bin/"
 chmod 755 "${PKG_NAME}/usr/bin/gemacast-pc"
+
+# Direct iptables helper and persistent systemd unit.
+cp linux/gemacast-iptables.sh "${PKG_NAME}/usr/libexec/gemacast/iptables.sh"
+cp linux/gemacast-iptables.service "${PKG_NAME}/usr/lib/systemd/system/"
+chmod 755 "${PKG_NAME}/usr/libexec/gemacast/iptables.sh"
+chmod 644 "${PKG_NAME}/usr/lib/systemd/system/gemacast-iptables.service"
 
 # Desktop entry & icon
 cp linux/gemacast-pc.desktop "${PKG_NAME}/usr/share/applications/"
@@ -43,6 +51,7 @@ chmod 755 "${PKG_NAME}/DEBIAN/postinst" "${PKG_NAME}/DEBIAN/postrm"
   echo "Section: sound"
   echo "Priority: optional"
   echo "Architecture: ${ARCH}"
+  echo "Depends: iptables"
   echo "Maintainer: Echa Apriliyanto <echa.apriliyanto.dev@gmail.com>"
   echo "Description: Low-latency real-time audio streaming from PC to Android"
   echo " Gemacast streams audio from your PC to Android devices over a local"

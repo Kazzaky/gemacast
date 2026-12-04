@@ -87,35 +87,63 @@ fn firewalld_blocks(list_services: &str, list_ports: &str) -> bool {
         .any(|&(port, proto)| !firewalld_ports_cover(list_ports, port, proto))
 }
 
-/// Whether an enabled ufw blocks us, given `ufw status` output. ufw defaults to
-/// deny-incoming when active, so we are blocked unless every required port
-/// appears in an allow rule. Ranges are not parsed (rare on desktops); a bare
-/// port substring match is sufficient because ufw prints the port number
-/// verbatim (e.g. `23555,23556/udp  ALLOW  Anywhere`).
-fn ufw_blocks(status: &str) -> bool {
-    // "Status: inactive" does not contain "Status: active" as a substring.
-    if !status.contains("Status: active") {
+/// Whether a filter-table rule accepts one of Gemacast's inbound ports.
+fn iptables_rule_accepts(rules: &str, chain: &str, port: u16, proto: Proto) -> bool {
+    rules.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() < 3 || fields[0] != "-A" || fields[1] != chain {
+            return false;
+        }
+        let has_proto = fields
+            .windows(2)
+            .any(|pair| pair[0] == "-p" && pair[1] == proto.as_str());
+        let has_port = fields
+            .windows(2)
+            .any(|pair| pair[0] == "--dport" && pair[1] == port.to_string());
+        let accepts = fields
+            .windows(2)
+            .any(|pair| pair[0] == "-j" && pair[1] == "ACCEPT");
+        has_proto && has_port && accepts
+    })
+}
+
+/// Whether iptables has an accepting path for every required inbound port.
+/// Understands both direct INPUT rules and Gemacast's dedicated chain.
+fn iptables_blocks(rules: &str) -> bool {
+    if rules.lines().any(|line| line.trim() == "-P INPUT ACCEPT") {
         return false;
     }
-    REQUIRED_PORTS
-        .iter()
-        .any(|&(port, _)| !status.contains(&port.to_string()))
+
+    let input_jumps_to_gemacast = rules.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        fields.len() >= 4
+            && fields[0] == "-A"
+            && fields[1] == "INPUT"
+            && fields.windows(2).any(|pair| pair[0] == "-j" && pair[1] == "GEMACAST")
+    });
+
+    REQUIRED_PORTS.iter().any(|&(port, proto)| {
+        !iptables_rule_accepts(rules, "INPUT", port, proto)
+            && !(input_jumps_to_gemacast && iptables_rule_accepts(rules, "GEMACAST", port, proto))
+    })
 }
 
 /// Decide whether to warn, and with what text.
 ///
-/// - `firewalld`: `Some((list_services, list_ports))` if firewalld is running
-///   and its config was readable, else `None` (not running / unreadable →
-///   treated as non-blocking).
-/// - `ufw`: `Some(status_output)` if `ufw status` was readable, else `None`.
-///
-/// Returns `Some(message)` only when a firewall looks like it is actively
-/// blocking us; the message names the fix for whichever tool is blocking.
-fn firewall_advice(firewalld: Option<(&str, &str)>, ufw: Option<&str>) -> Option<String> {
+/// If firewalld is active, it is authoritative and its native service/port
+/// configuration is inspected. Otherwise, readable iptables rules are checked.
+/// The command-line inspection may require elevated privileges; on permission
+/// errors the caller stays silent rather than guessing.
+fn firewall_advice(
+    firewalld: Option<(&str, &str)>,
+    iptables_v4: Option<&str>,
+    iptables_v6: Option<&str>,
+) -> Option<String> {
     let firewalld_blocking = firewalld.is_some_and(|(svc, ports)| firewalld_blocks(svc, ports));
-    let ufw_blocking = ufw.is_some_and(ufw_blocks);
+    let iptables_v4_blocking = firewalld.is_none() && iptables_v4.is_some_and(iptables_blocks);
+    let iptables_v6_blocking = firewalld.is_none() && iptables_v6.is_some_and(iptables_blocks);
 
-    if !firewalld_blocking && !ufw_blocking {
+    if !firewalld_blocking && !iptables_v4_blocking && !iptables_v6_blocking {
         return None;
     }
 
@@ -123,24 +151,34 @@ fn firewall_advice(firewalld: Option<(&str, &str)>, ufw: Option<&str>) -> Option
     let audio = Ports::AUDIO_UDP;
     let ctrl = Ports::CONTROL;
 
-    // Written for a dialog, not a log line: short lead, blank lines between
-    // blocks, each command on its own line so it can be selected and copied.
     let mut msg = String::from(
-        "This PC's firewall looks like it is blocking Gemacast. Your phone may not find \
-         this PC, or may connect but play no audio.\n\nOpen the ports by running:",
+        "This PC's firewall looks like it is blocking Gemacast. Your phone may not find \\
+         this PC, or may connect but play no audio.\\n\\nOpen the ports by running:",
     );
     if firewalld_blocking {
         msg.push_str(&format!(
-            "\n\nfirewalld:\nsudo firewall-cmd --permanent --add-port={disc}/udp \
+            "\\n\\nfirewalld:\\nsudo firewall-cmd --permanent --add-port={disc}/udp \\
              --add-port={audio}/udp --add-port={ctrl}/tcp && sudo firewall-cmd --reload"
         ));
     }
-    if ufw_blocking {
+    if iptables_v4_blocking {
         msg.push_str(&format!(
-            "\n\nufw:\nsudo ufw allow {disc},{audio}/udp && sudo ufw allow {ctrl}/tcp"
+            "\\n\\niptables (IPv4):\\nsudo iptables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\\n\\
+             sudo iptables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\\n\\
+             sudo iptables -I INPUT 1 -p tcp --dport {ctrl} -j ACCEPT"
         ));
     }
-    msg.push_str("\n\nOr connect over USB instead, which needs no firewall change.");
+    if iptables_v6_blocking {
+        msg.push_str(&format!(
+            "\\n\\nip6tables (IPv6):\\nsudo ip6tables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\\n\\
+             sudo ip6tables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\\n\\
+             sudo ip6tables -I INPUT 1 -p tcp --dport {ctrl} -j ACCEPT"
+        ));
+    }
+    msg.push_str(
+        "\\n\\nDirect iptables commands are runtime rules and may need a separate persistence setup.\\n\\
+         Or connect over USB instead, which needs no firewall change.",
+    );
 
     Some(msg)
 }
@@ -155,10 +193,15 @@ fn firewall_advice(firewalld: Option<(&str, &str)>, ufw: Option<&str>) -> Option
 #[cfg(target_os = "linux")]
 pub fn firewall_warning() -> Option<String> {
     let firewalld = query_firewalld();
-    let ufw = query_ufw();
+    let (iptables_v4, iptables_v6) = if firewalld.is_none() {
+        (query_iptables("iptables"), query_iptables("ip6tables"))
+    } else {
+        (None, None)
+    };
     firewall_advice(
         firewalld.as_ref().map(|(s, p)| (s.as_str(), p.as_str())),
-        ufw.as_deref(),
+        iptables_v4.as_deref(),
+        iptables_v6.as_deref(),
     )
 }
 
@@ -177,34 +220,26 @@ fn run_ok(program: &str, args: &[&str]) -> Option<String> {
 }
 
 /// Query firewalld's active/default-zone config. `None` = not running or config
-/// unreadable, which the caller treats as non-blocking — so we never cry wolf on
-/// a box we could not actually inspect (e.g. Fedora Workstation's open zone).
+/// unreadable, which the caller treats as non-blocking.
 #[cfg(target_os = "linux")]
 fn query_firewalld() -> Option<(String, String)> {
-    // `--state` prints "running" and exits 0 only when the daemon is active.
     run_ok("firewall-cmd", &["--state"])?;
-    // Read-only list ops; usually permitted for non-root. If they fail, bail to
-    // silence rather than assume the worst.
     let services = run_ok("firewall-cmd", &["--list-services"])?;
     let ports = run_ok("firewall-cmd", &["--list-ports"])?;
     Some((services, ports))
 }
 
-/// Query ufw status. `ufw status` requires root; as a normal-user tray app we
-/// usually cannot read it, so ufw detection is best-effort and typically inert
-/// (returns `None` → non-blocking). The firewalld path above is the load-bearing
-/// one on the default-blocking distros (Fedora/RHEL).
+/// Query one iptables family. Listing the whole filter table is read-only but
+/// often requires CAP_NET_ADMIN; permission failures intentionally yield None.
 #[cfg(target_os = "linux")]
-fn query_ufw() -> Option<String> {
-    run_ok("ufw", &["status"])
+fn query_iptables(program: &str) -> Option<String> {
+    run_ok(program, &["-w", "-t", "filter", "-S"])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // Concrete port numbers, sourced from the single allocation point so the
-    // tests move with the constants.
     fn disc() -> String {
         Ports::DISCOVERY.to_string()
     }
@@ -226,7 +261,6 @@ mod tests {
 
         #[test]
         fn matches_a_port_inside_a_range_entry() {
-            // Fedora Workstation's default zone opens 1025-65535 for both protos.
             let ports = "1025-65535/udp 1025-65535/tcp";
             assert!(firewalld_ports_cover(ports, Ports::CONTROL, Proto::Tcp));
             assert!(firewalld_ports_cover(ports, Ports::DISCOVERY, Proto::Udp));
@@ -240,8 +274,7 @@ mod tests {
 
         #[test]
         fn rejects_a_port_outside_every_range() {
-            let ports = "1-1024/tcp 22/tcp";
-            assert!(!firewalld_ports_cover(ports, Ports::CONTROL, Proto::Tcp));
+            assert!(!firewalld_ports_cover("1-1024/tcp 22/tcp", Ports::CONTROL, Proto::Tcp));
         }
 
         #[test]
@@ -265,7 +298,7 @@ mod tests {
         #[test]
         fn passes_on_a_fedora_workstation_style_open_zone() {
             assert!(!firewalld_blocks(
-                "dhcpv6-client ssh samba-client",
+                "dhcpv6-client ssh",
                 "1025-65535/udp 1025-65535/tcp"
             ));
         }
@@ -288,43 +321,72 @@ mod tests {
 
         #[test]
         fn blocks_when_only_some_required_ports_are_open() {
-            // Control TCP present, but the two UDP discovery/audio ports are not.
             let ports = format!("{}/tcp", Ports::CONTROL);
             assert!(firewalld_blocks("ssh", &ports));
         }
     }
 
-    mod ufw_blocks {
+    mod iptables_blocks {
         use super::*;
 
-        #[test]
-        fn passes_when_inactive() {
-            assert!(!ufw_blocks("Status: inactive"));
-        }
-
-        #[test]
-        fn passes_when_active_and_all_ports_allowed() {
-            let status = format!(
-                "Status: active\n\nTo                         Action      From\n\
-                 --                         ------      ----\n\
-                 {},{}/udp                  ALLOW       Anywhere\n\
-                 {}/tcp                     ALLOW       Anywhere\n",
+        fn direct_rules() -> String {
+            format!(
+                "-P INPUT DROP\\n-A INPUT -p udp -m udp --dport {} -j ACCEPT\\n-A INPUT -p udp -m udp --dport {} -j ACCEPT\\n-A INPUT -p tcp -m tcp --dport {} -j ACCEPT\\n",
                 Ports::DISCOVERY,
                 Ports::AUDIO_UDP,
                 Ports::CONTROL
+            )
+        }
+
+        fn gemacast_chain_rules() -> String {
+            format!(
+                "-P INPUT DROP\\n-A INPUT -m comment --comment gemacast-input -j GEMACAST\\n-N GEMACAST\\n-A GEMACAST -p udp -m udp --dport {} -m comment --comment gemacast-discovery -j ACCEPT\\n-A GEMACAST -p udp -m udp --dport {} -m comment --comment gemacast-audio -j ACCEPT\\n-A GEMACAST -p tcp -m tcp --dport {} -m comment --comment gemacast-control -j ACCEPT\\n",
+                Ports::DISCOVERY,
+                Ports::AUDIO_UDP,
+                Ports::CONTROL
+            )
+        }
+
+        #[test]
+        fn passes_when_every_port_is_allowed_directly() {
+            assert!(!iptables_blocks(&direct_rules()));
+        }
+
+        #[test]
+        fn passes_when_input_jumps_to_the_owned_gemacast_chain() {
+            assert!(!iptables_blocks(&gemacast_chain_rules()));
+        }
+
+        #[test]
+        fn treats_accept_default_policy_as_unblocked() {
+            assert!(!iptables_blocks("-P INPUT ACCEPT\\n"));
+        }
+
+        #[test]
+        fn blocks_when_a_required_port_is_missing() {
+            let rules = format!(
+                "-P INPUT DROP\\n-A INPUT -p udp --dport {} -j ACCEPT\\n",
+                Ports::DISCOVERY
             );
-            assert!(!ufw_blocks(&status));
+            assert!(iptables_blocks(&rules));
         }
 
         #[test]
-        fn blocks_when_active_with_no_matching_rule() {
-            assert!(ufw_blocks("Status: active\n\n22/tcp ALLOW Anywhere\n"));
+        fn does_not_accept_a_port_opened_for_the_wrong_protocol() {
+            let rules = format!(
+                "-P INPUT DROP\\n-A INPUT -p tcp --dport {} -j ACCEPT\\n",
+                Ports::DISCOVERY
+            );
+            assert!(iptables_blocks(&rules));
         }
 
         #[test]
-        fn blocks_when_active_and_only_some_ports_allowed() {
-            let status = format!("Status: active\n\n{}/tcp ALLOW Anywhere\n", Ports::CONTROL);
-            assert!(ufw_blocks(&status));
+        fn does_not_trust_a_gemacast_chain_without_an_input_jump() {
+            let rules = gemacast_chain_rules().replace(
+                "-A INPUT -m comment --comment gemacast-input -j GEMACAST\\n",
+                ""
+            );
+            assert!(iptables_blocks(&rules));
         }
     }
 
@@ -332,58 +394,56 @@ mod tests {
         use super::*;
 
         #[test]
-        fn stays_silent_when_neither_firewall_blocks() {
-            assert!(firewall_advice(None, None).is_none());
-            assert!(firewall_advice(Some(("gemacast", "")), Some("Status: inactive")).is_none());
+        fn stays_silent_when_firewall_cannot_be_inspected() {
+            assert!(firewall_advice(None, None, None).is_none());
         }
 
         #[test]
-        fn stays_silent_on_a_fedora_workstation_open_zone() {
-            assert!(
-                firewall_advice(Some(("ssh", "1025-65535/udp 1025-65535/tcp")), None).is_none()
+        fn stays_silent_when_firewalld_allows_all_required_ports() {
+            let ports = format!(
+                "{}/udp {}/udp {}/tcp",
+                Ports::DISCOVERY,
+                Ports::AUDIO_UDP,
+                Ports::CONTROL
             );
+            assert!(firewall_advice(Some(("gemacast", &ports)), None, None).is_none());
         }
 
         #[test]
-        fn warns_with_the_firewall_cmd_fix_when_firewalld_blocks() {
-            let msg = firewall_advice(Some(("ssh", "")), None).expect("should warn");
+        fn warns_with_the_firewalld_fix_when_firewalld_blocks() {
+            let msg = firewall_advice(Some(("ssh", "")), None, None).expect("should warn");
             assert!(msg.contains("firewall-cmd --permanent"));
             assert!(msg.contains(&disc()));
             assert!(msg.contains(&audio()));
             assert!(msg.contains(&ctrl()));
-            // Always offer the loopback escape hatch.
             assert!(msg.contains("USB"));
         }
 
         #[test]
-        fn warns_with_the_ufw_fix_when_ufw_blocks() {
-            let msg =
-                firewall_advice(None, Some("Status: active\n\n22/tcp ALLOW Anywhere\n")).unwrap();
-            assert!(msg.contains("ufw allow"));
-            assert!(!msg.contains("firewall-cmd"));
+        fn warns_with_the_ipv4_iptables_fix_when_iptables_blocks() {
+            let msg = firewall_advice(None, Some("-P INPUT DROP\\n"), None).unwrap();
+            assert!(msg.contains("sudo iptables -I INPUT"));
+            assert!(!msg.contains("ufw"));
         }
 
         #[test]
-        fn names_both_fixes_when_both_block() {
-            let msg = firewall_advice(Some(("ssh", "")), Some("Status: active\n\n22/tcp ALLOW\n"))
-                .unwrap();
+        fn warns_with_the_ipv6_iptables_fix_when_ip6tables_blocks() {
+            let msg = firewall_advice(None, None, Some("-P INPUT DROP\\n")).unwrap();
+            assert!(msg.contains("sudo ip6tables -I INPUT"));
+        }
+
+        #[test]
+        fn active_firewalld_remains_authoritative() {
+            let msg = firewall_advice(Some(("ssh", "")), Some("-P INPUT ACCEPT\\n"), None).unwrap();
             assert!(msg.contains("firewall-cmd"));
-            assert!(msg.contains("ufw allow"));
+            assert!(!msg.contains("iptables -I INPUT"));
         }
 
         #[test]
-        fn formats_the_message_for_a_dialog_not_a_log_line() {
-            let msg = firewall_advice(Some(("ssh", "")), Some("Status: active\n\n22/tcp ALLOW\n"))
-                .unwrap();
-            // The old log-shaped message indented every fix by two spaces, which a
-            // dialog renders as ragged text rather than as a list.
+        fn formats_commands_on_separate_unindented_lines() {
+            let msg = firewall_advice(None, Some("-P INPUT DROP\\n"), None).unwrap();
             assert!(!msg.lines().any(|line| line.starts_with(' ')));
-            // Each command alone on its line, so it can be selected and copied.
-            assert!(
-                msg.lines()
-                    .any(|line| line.starts_with("sudo firewall-cmd"))
-            );
-            assert!(msg.lines().any(|line| line.starts_with("sudo ufw allow")));
+            assert!(msg.lines().any(|line| line.starts_with("sudo iptables -I INPUT")));
         }
     }
 }

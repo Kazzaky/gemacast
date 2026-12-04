@@ -124,13 +124,23 @@ contribute to that delay.
 The PC sends audio from an ephemeral UDP port. The phone returns heartbeat and
 RTT traffic to that sender port. Firewalls must allow the audio flow and replies.
 
-The Linux [firewalld service](linux/gemacast.firewalld.xml) includes UDP
-23555–23556 and TCP 23559. Equivalent UFW rules:
+Linux packages use the native [firewalld service](linux/gemacast.firewalld.xml)
+when firewalld is active. Otherwise, they install a dedicated Gemacast chain
+directly through `iptables` (and `ip6tables` when available), with a systemd
+unit restoring those rules at boot. Gemacast does not configure UFW.
+
+For manual setup on an iptables-managed host (for example, when using the
+portable AppImage), open the ports with:
 
 ```bash
-sudo ufw allow 23555,23556/udp
-sudo ufw allow 23559/tcp
+sudo iptables -I INPUT 1 -p udp --dport 23555 -j ACCEPT
+sudo iptables -I INPUT 1 -p udp --dport 23556 -j ACCEPT
+sudo iptables -I INPUT 1 -p tcp --dport 23559 -j ACCEPT
 ```
+
+These manual rules are runtime-only; persistence depends on the host's firewall
+setup. If an earlier Gemacast release created UFW rules, remove those legacy
+rules manually before disabling or uninstalling UFW.
 
 ## Interface
 
