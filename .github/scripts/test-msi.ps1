@@ -335,6 +335,14 @@ if (Test-Path $installDir) {
     Write-Host "PASS: Installation directory removed"
 }
 
+# The elevated helper must be removed from its protected ProgramData location too.
+$portHelperPath = Join-Path $env:ProgramData "GemacastInstaller\gemacast-port-reservations.ps1"
+if (Test-Path $portHelperPath) {
+    $errors += "protected port reservation helper survived uninstall: $portHelperPath"
+} else {
+    Write-Host "PASS: protected port reservation helper removed"
+}
+
 # Firewall rules should be cleaned up
 $tcpRule = netsh advfirewall firewall show rule name="Gemacast (TCP)" 2>&1
 if ($tcpRule -match "No rules match") {
