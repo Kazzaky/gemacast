@@ -121,6 +121,35 @@ for script in postinst prerm postrm; do
   fi
 done
 
+# Maintainer-script ownership guards: the parent of package-state must also
+# be root-owned and non-writable by group/others, and systemd enablement may
+# only be disabled when the package recorded that it created the link.
+check_control_script() {
+  local script="$1"
+  local pattern="$2"
+  if dpkg-deb --ctrl-tarfile "$DEB_FILE" | tar -xOf - "./$script" | grep -F "$pattern" >/dev/null; then
+    echo "PASS: packaged $script contains ownership guard '$pattern'"
+  else
+    echo "FAIL: packaged $script is missing ownership guard '$pattern'"; ERRORS=$((ERRORS+1))
+  fi
+}
+check_control_script postinst "state_parent_is_safe()"
+check_control_script postrm "state_parent_is_safe()"
+check_control_script prerm "systemd-unit-enabled-owned"
+
+if dpkg-deb --ctrl-tarfile "$DEB_FILE" | tar -xOf - ./postrm | grep -F 'rm -f /etc/systemd/system/multi-user.target.wants/gemacast-iptables.service' >/dev/null; then
+  echo "FAIL: postrm unconditionally removes the systemd wants link"
+  ERRORS=$((ERRORS+1))
+else
+  echo "PASS: postrm does not unlink pre-existing systemd enablement"
+fi
+
+if grep -Fq 'state_parent_is_safe()' /usr/libexec/gemacast/iptables.sh; then
+  echo "PASS: installed firewall helper validates its state parent"
+else
+  echo "FAIL: installed firewall helper does not validate its state parent"; ERRORS=$((ERRORS+1))
+fi
+
 # Smoke test: run with xvfb (provides virtual display for the tray app)
 echo ""
 echo "Smoke test: starting gemacast-pc under xvfb..."
