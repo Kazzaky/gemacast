@@ -22,7 +22,6 @@ impl NetworkLinkDetector {
         tracing::info!(?mode, %client_ip, "Detecting PC network link");
 
         match mode {
-            ConnectionMode::Adb => NetworkLink::Adb,
             ConnectionMode::Usb => NetworkLink::UsbTether,
             ConnectionMode::Wifi => Self::wifi_or_ethernet_link(client_ip),
         }
