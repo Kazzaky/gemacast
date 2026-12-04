@@ -170,15 +170,19 @@ class MainActivity : TauriActivity() {
         }
     }
 
+    @Synchronized
     private fun getOrCreateDeviceAuthKeyPair(): java.security.KeyPair {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existingPrivateKey = keyStore.getKey(DEVICE_AUTH_KEY_ALIAS, null)
         val existingCertificate = keyStore.getCertificate(DEVICE_AUTH_KEY_ALIAS)
-        if (existingPrivateKey != null && existingCertificate != null) {
-            return java.security.KeyPair(
-                    existingCertificate.publicKey,
-                    existingPrivateKey as java.security.PrivateKey
-            )
+        if (existingPrivateKey is java.security.PrivateKey && existingCertificate != null) {
+            return java.security.KeyPair(existingCertificate.publicKey, existingPrivateKey)
+        }
+
+        // A partially deleted/corrupted Android Keystore entry cannot be reused.
+        // Remove it before generating a replacement under the same fixed alias.
+        if (existingPrivateKey != null || existingCertificate != null) {
+            keyStore.deleteEntry(DEVICE_AUTH_KEY_ALIAS)
         }
 
         val generator =
