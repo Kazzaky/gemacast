@@ -81,9 +81,14 @@ case "$1" in
             # present; refresh systemd state and use the protected helper copy
             # for reliable firewall cleanup.
             if command -v systemctl >/dev/null 2>&1; then
-                # The pre-removal hook already attempted to stop and disable
-                # the unit while its package file was still present.
-                rm -f /etc/systemd/system/multi-user.target.wants/gemacast-iptables.service
+                # The pre-removal hook stops the unit and disables it only
+                # when the protected marker proves this package enabled it.
+                # Never unlink a systemd wants entry unconditionally: it may
+                # have existed before Gemacast was installed.
+                if [ -f "$STATE_DIR/systemd-unit-enabled-owned" ] &&
+                   [ ! -L "$STATE_DIR/systemd-unit-enabled-owned" ]; then
+                    echo "Gemacast: its systemd enablement could not be removed during pre-removal; inspect the multi-user.target.wants entry manually." >&2
+                fi
                 systemctl daemon-reload >/dev/null 2>&1 || true
             fi
             iptables_helper="$STATE_DIR/iptables-helper.sh"
