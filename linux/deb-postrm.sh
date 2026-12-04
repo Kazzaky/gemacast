@@ -63,9 +63,10 @@ case "$1" in
                 fi
             fi
 
-            # The package payload may already have been removed before postrm
-            # runs. Stop the unit if systemd still knows it, then use the
-            # protected helper copy created by postinst for reliable cleanup.
+            # The package payload is already removed by the time postrm
+            # runs. The pre-removal hook stopped the unit while its file was
+            # present; refresh systemd state and use the protected helper copy
+            # for reliable firewall cleanup.
             if command -v systemctl >/dev/null 2>&1; then
                 # The pre-removal hook already attempted to stop and disable
                 # the unit while its package file was still present.

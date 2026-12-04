@@ -66,6 +66,52 @@ fi
 
 # alien --scripts must carry both maintainer scripts into RPM scriptlets.
 SCRIPTLETS=$(rpm -qp --scripts "$RPM_FILE" 2>/dev/null || true)
+
+# Alien maps Debian prerm to RPM %preun. Verify that stopping the service is
+# performed before the payload (including the systemd unit file) is removed.
+PREUN_SCRIPTLET=$(printf '%s\n' "$SCRIPTLETS" | awk '
+  /^preuninstall scriptlet/ { capture = 1; next }
+  capture && /^[[:alnum:]_-]+ scriptlet/ { exit }
+  capture { print }
+')
+if printf '%s\n' "$PREUN_SCRIPTLET" | grep -Fq 'systemctl disable --now gemacast-iptables.service'; then
+  echo "PASS: systemd stop is carried by the RPM pre-uninstall scriptlet"
+else
+  echo "FAIL: RPM pre-uninstall scriptlet does not stop the systemd unit"
+  ERRORS=$((ERRORS + 1))
+fi
+
+# Check the scriptlet's argument guard without touching the host systemd state.
+LIFECYCLE_TEST_DIR=$(mktemp -d)
+trap 'rm -rf "$LIFECYCLE_TEST_DIR"' EXIT
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cat > "$LIFECYCLE_TEST_DIR/systemctl" <<'MOCK'
+#!/bin/sh
+printf '%s\n' "$*" >> "$GEMACAST_SYSTEMCTL_LOG"
+MOCK
+chmod 755 "$LIFECYCLE_TEST_DIR/systemctl"
+run_prerm() {
+  PATH="$LIFECYCLE_TEST_DIR:$PATH" \
+    GEMACAST_SYSTEMCTL_LOG="$LIFECYCLE_TEST_DIR/systemctl.log" \
+    sh "$REPO_ROOT/linux/deb-prerm.sh" "$1"
+}
+run_prerm 1
+run_prerm upgrade
+if [ -s "$LIFECYCLE_TEST_DIR/systemctl.log" ]; then
+  echo "FAIL: pre-removal hook stopped the service during upgrade"
+  ERRORS=$((ERRORS + 1))
+else
+  echo "PASS: pre-removal hook leaves the service running during upgrade"
+fi
+run_prerm 0
+run_prerm remove
+STOP_CALLS=$(grep -Fxc 'disable --now gemacast-iptables.service' "$LIFECYCLE_TEST_DIR/systemctl.log" 2>/dev/null || true)
+if [ "$STOP_CALLS" = 2 ]; then
+  echo "PASS: pre-removal hook stops/disables the unit on final removal"
+else
+  echo "FAIL: pre-removal hook did not issue exactly two removal stop calls (found $STOP_CALLS)"
+  ERRORS=$((ERRORS + 1))
+fi
 if printf '%s\n' "$SCRIPTLETS" | grep -q 'add-service=gemacast'; then
   echo "PASS: firewalld post-install scriptlet carried into RPM"
 else
