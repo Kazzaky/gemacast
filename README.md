@@ -1,3 +1,10 @@
+> [!IMPORTANT]
+> **Personal fork — not intended for use by others**
+>
+> This repository is a personal fork of Gemacast, maintained solely for the owner's own use. It is not an official Gemacast project and is not intended, maintained, or supported for use by others. Changes may be experimental, incomplete, or incompatible with upstream releases. No guarantees of reliability, security, or support are provided.
+>
+> This notice does not modify the repository's existing license.
+>
 <div align="center">
 
 # <img src="assets/logo_transparent.svg" height="56" alt="Gemacast logo" valign="middle" /> Gemacast
