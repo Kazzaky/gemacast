@@ -31,7 +31,7 @@ case "$1" in
                 fi
 
                 if firewall-cmd --permanent --info-service=gemacast >/dev/null 2>&1; then
-                    zones_tmp="$STATE_DIR/firewalld-zones-owned.tmp.$"
+                    zones_tmp="$STATE_DIR/firewalld-zones-owned.tmp.$$"
                     : > "$zones_tmp"
                     changed=0
                     while IFS= read -r zone; do
