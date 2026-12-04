@@ -82,6 +82,22 @@ else
   echo "FAIL: protected uninstall helper missing"; ERRORS=$((ERRORS+1))
 fi
 
+STATE_PARENT_OWNER=$(stat -c '%u' /var/lib/gemacast 2>/dev/null || true)
+STATE_PARENT_MODE=$(stat -c '%a' /var/lib/gemacast 2>/dev/null || true)
+case "$STATE_PARENT_MODE" in
+  [0-7][0145][0145])
+    if [ "$STATE_PARENT_OWNER" = 0 ]; then
+      echo "PASS: package-state parent is root-owned and not group/world writable"
+    else
+      echo "FAIL: package-state parent is not root-owned"; ERRORS=$((ERRORS+1))
+    fi
+    ;;
+  *)
+    echo "FAIL: package-state parent is group/world writable or has unexpected mode ($STATE_PARENT_MODE)"
+    ERRORS=$((ERRORS+1))
+    ;;
+esac
+
 # Confirm the package metadata declares the executable dependency.
 if dpkg-deb --field "$DEB_FILE" Depends | grep -q "iptables"; then
   echo "PASS: iptables dependency declared"
