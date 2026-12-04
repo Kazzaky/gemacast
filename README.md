@@ -135,9 +135,9 @@ For manual setup on an iptables-managed host (for example, when using the
 portable AppImage), open the ports with:
 
 ```bash
-sudo iptables -I INPUT 1 -p udp --dport 23555 -j ACCEPT
-sudo iptables -I INPUT 1 -p udp --dport 23556 -j ACCEPT
-sudo iptables -I INPUT 1 -p tcp --dport 23559 -j ACCEPT
+sudo iptables -A INPUT -p udp --dport 23555 -j ACCEPT
+sudo iptables -A INPUT -p udp --dport 23556 -j ACCEPT
+sudo iptables -A INPUT -p tcp --dport 23559 -j ACCEPT
 ```
 
 These manual rules are runtime-only; persistence depends on the host's firewall

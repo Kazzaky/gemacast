@@ -45,8 +45,7 @@ impl Proto {
     }
 }
 
-/// The inbound-LAN openings discovery + streaming require. ADB (loopback) needs
-/// none of these.
+/// The inbound-LAN openings required by both Wi-Fi and USB/RNDIS IP transport.
 const REQUIRED_PORTS: [(u16, Proto); 3] = [
     (Ports::DISCOVERY, Proto::Udp),
     (Ports::AUDIO_UDP, Proto::Udp),
@@ -107,8 +106,101 @@ fn iptables_rule_accepts(rules: &str, chain: &str, port: u16, proto: Proto) -> b
     })
 }
 
+/// Whether a simple iptables rule can match this destination port.
+/// Unknown match extensions are skipped rather than treated as broad accepts.
+fn input_rule_matches_port(fields: &[&str], port: u16, proto: Proto) -> bool {
+    let mut index = 2;
+    while index < fields.len() {
+        match fields[index] {
+            "-p" => {
+                let Some(value) = fields.get(index + 1) else {
+                    return false;
+                };
+                if *value != proto.as_str() {
+                    return false;
+                }
+                index += 2;
+            }
+            "--dport" => {
+                let Some(value) = fields.get(index + 1) else {
+                    return false;
+                };
+                let matches = match value.split_once(':') {
+                    Some((start, end)) => match (start.parse::<u16>(), end.parse::<u16>()) {
+                        (Ok(start), Ok(end)) => (start..=end).contains(&port),
+                        _ => false,
+                    },
+                    None => value.parse::<u16>() == Ok(port),
+                };
+                if !matches {
+                    return false;
+                }
+                index += 2;
+            }
+            "-m" => {
+                let Some(module) = fields.get(index + 1) else {
+                    return false;
+                };
+                if !matches!(*module, "tcp" | "udp" | "comment") {
+                    return false;
+                }
+                index += 2;
+            }
+            "--comment" | "-j" => {
+                if fields.get(index + 1).is_none() {
+                    return false;
+                }
+                index += 2;
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Check INPUT rules in order so an earlier explicit DROP/REJECT is not
+/// bypassed by a later Gemacast ACCEPT. Unknown rules are not assumed to allow.
+fn iptables_input_allows(rules: &str, port: u16, proto: Proto) -> bool {
+    let mut default_accept = false;
+
+    for line in rules.lines() {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() >= 3 && fields[0] == "-P" && fields[1] == "INPUT" {
+            default_accept = fields[2] == "ACCEPT";
+            continue;
+        }
+
+        if fields.len() < 4 || fields[0] != "-A" || fields[1] != "INPUT" {
+            continue;
+        }
+        let Some(target_index) = fields.iter().position(|field| *field == "-j") else {
+            continue;
+        };
+        let Some(target) = fields.get(target_index + 1) else {
+            continue;
+        };
+        if !input_rule_matches_port(&fields[..], port, proto) {
+            continue;
+        }
+
+        match *target {
+            "ACCEPT" => return true,
+            "DROP" | "REJECT" => return false,
+            "GEMACAST" => {
+                if iptables_rule_accepts(rules, "GEMACAST", port, proto) {
+                    return true;
+                }
+                // A non-matching Gemacast chain returns to the next INPUT rule.
+            }
+            _ => {}
+        }
+    }
+
+    default_accept
+}
+
 /// Whether iptables has an accepting path for every required inbound port.
-/// Understands both direct INPUT rules and Gemacast's dedicated chain.
+/// Understands rule order, direct INPUT rules, and Gemacast's dedicated chain.
 fn iptables_blocks(rules: &str) -> bool {
     // Do not suggest bypassing a separate firewall manager's policy.
     if rules.lines().any(|line| {
@@ -117,22 +209,9 @@ fn iptables_blocks(rules: &str) -> bool {
         return false;
     }
 
-    if rules.lines().any(|line| line.trim() == "-P INPUT ACCEPT") {
-        return false;
-    }
-
-    let input_jumps_to_gemacast = rules.lines().any(|line| {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        fields.len() >= 4
-            && fields[0] == "-A"
-            && fields[1] == "INPUT"
-            && fields.windows(2).any(|pair| pair[0] == "-j" && pair[1] == "GEMACAST")
-    });
-
-    REQUIRED_PORTS.iter().any(|&(port, proto)| {
-        !iptables_rule_accepts(rules, "INPUT", port, proto)
-            && !(input_jumps_to_gemacast && iptables_rule_accepts(rules, "GEMACAST", port, proto))
-    })
+    REQUIRED_PORTS
+        .iter()
+        .any(|&(port, proto)| !iptables_input_allows(rules, port, proto))
 }
 
 /// Decide whether to warn, and with what text.
@@ -170,16 +249,16 @@ fn firewall_advice(
     }
     if iptables_v4_blocking {
         msg.push_str(&format!(
-            "\n\niptables (IPv4):\nsudo iptables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\n\
-             sudo iptables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\n\
-             sudo iptables -I INPUT 1 -p tcp --dport {ctrl} -j ACCEPT"
+            "\n\niptables (IPv4):\nsudo iptables -A INPUT -p udp --dport {disc} -j ACCEPT\n\
+             sudo iptables -A INPUT -p udp --dport {audio} -j ACCEPT\n\
+             sudo iptables -A INPUT -p tcp --dport {ctrl} -j ACCEPT"
         ));
     }
     if iptables_v6_blocking {
         msg.push_str(&format!(
-            "\n\nip6tables (IPv6):\nsudo ip6tables -I INPUT 1 -p udp --dport {disc} -j ACCEPT\n\
-             sudo ip6tables -I INPUT 1 -p udp --dport {audio} -j ACCEPT\n\
-             sudo ip6tables -I INPUT 1 -p tcp --dport {ctrl} -j ACCEPT"
+            "\n\nip6tables (IPv6):\nsudo ip6tables -A INPUT -p udp --dport {disc} -j ACCEPT\n\
+             sudo ip6tables -A INPUT -p udp --dport {audio} -j ACCEPT\n\
+             sudo ip6tables -A INPUT -p tcp --dport {ctrl} -j ACCEPT"
         ));
     }
     msg.push_str(
@@ -366,7 +445,7 @@ mod tests {
 
         #[test]
         fn stays_silent_when_ufw_manages_the_kernel_chains() {
-            assert!(!iptables_blocks("-P INPUT DROP\\n-N ufw-before-input\\n"));
+            assert!(!iptables_blocks("-P INPUT DROP\n-N ufw-before-input\n"));
         }
 
         #[test]
@@ -397,6 +476,29 @@ mod tests {
             let rules = gemacast_chain_rules().replace(
                 "-A INPUT -m comment --comment gemacast-input -j GEMACAST\n",
                 ""
+            );
+            assert!(iptables_blocks(&rules));
+        }
+
+        #[test]
+        fn preserves_an_earlier_unconditional_drop() {
+            let rules = format!(
+                "-P INPUT DROP\n-A INPUT -j DROP\n-A INPUT -m comment --comment gemacast-input -j GEMACAST\n-N GEMACAST\n-A GEMACAST -p udp --dport {} -j ACCEPT\n-A GEMACAST -p udp --dport {} -j ACCEPT\n-A GEMACAST -p tcp --dport {} -j ACCEPT\n",
+                Ports::DISCOVERY,
+                Ports::AUDIO_UDP,
+                Ports::CONTROL
+            );
+            assert!(iptables_blocks(&rules));
+        }
+
+        #[test]
+        fn preserves_an_earlier_port_specific_drop() {
+            let rules = format!(
+                "-P INPUT DROP\n-A INPUT -p udp --dport {} -j DROP\n-A INPUT -m comment --comment gemacast-input -j GEMACAST\n-N GEMACAST\n-A GEMACAST -p udp --dport {} -j ACCEPT\n-A GEMACAST -p udp --dport {} -j ACCEPT\n-A GEMACAST -p tcp --dport {} -j ACCEPT\n",
+                Ports::DISCOVERY,
+                Ports::DISCOVERY,
+                Ports::AUDIO_UDP,
+                Ports::CONTROL
             );
             assert!(iptables_blocks(&rules));
         }

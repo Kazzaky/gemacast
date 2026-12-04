@@ -78,7 +78,7 @@ start_family() {
     fi
 
     if ! "$binary" -w -C INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
-        if "$binary" -w -I INPUT 1 -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
+        if "$binary" -w -A INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
             if ! : > "$jump_marker" 2>/dev/null; then
                 "$binary" -w -D INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1 || true
                 echo "Gemacast: could not record INPUT jump ownership; rolling back." >&2
@@ -100,12 +100,17 @@ stop_family() {
         return 0
     fi
 
-    if [ -f "$jump_marker" ]; then
-        if "$binary" -w -D INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
-            rm -f "$jump_marker"
-        elif "$binary" -w -C INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
-            echo "Gemacast: could not remove the owned INPUT jump with $binary; preserving its ownership marker." >&2
-            return 0
+    # A recorded chain marker also authorizes cleanup of its uniquely tagged
+    # jump. This recovers safely if the process was interrupted between
+    # inserting the jump and writing the jump marker.
+    if [ -f "$jump_marker" ] || [ -f "$chain_marker" ]; then
+        if "$binary" -w -C INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
+            if "$binary" -w -D INPUT -m comment --comment "$INPUT_COMMENT" -j "$CHAIN" >/dev/null 2>&1; then
+                rm -f "$jump_marker"
+            else
+                echo "Gemacast: could not remove the owned INPUT jump with $binary; preserving its ownership marker." >&2
+                return 0
+            fi
         else
             rm -f "$jump_marker"
         fi
