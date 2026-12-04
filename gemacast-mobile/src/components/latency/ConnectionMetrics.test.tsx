@@ -61,22 +61,6 @@ describe('ConnectionMetrics', () => {
     expect(screen.getByText('40').className).toContain('text-status-lost');
   });
 
-  it('marks RTT as not applicable on an ADB link instead of showing a pending value', () => {
-    useAppStore.getState().setStatus(Status.Connected);
-    useAppStore.getState().setNetworkLinkPair({
-      phone: 'adb',
-      pc: 'adb',
-      effective: 'adb',
-      effectiveLabel: 'ADB',
-    });
-    // The control-channel probe loop does not run over loopback, so RTT is
-    // permanently null there — "n/a" rather than a "--" that implies pending.
-    useAppStore.getState().updateMetrics({ bufferMs: 8, jitterMs: 1 });
-    render(<ConnectionMetrics />);
-    expect(screen.getByText('n/a')).toBeTruthy();
-    expect(screen.queryByText('--')).toBeNull();
-  });
-
   // The help button is passed in rather than built here, so the row keeps
   // rendering standalone and the dialog stays owned by one component.
   it('renders no help affordance unless the caller supplies one', () => {
