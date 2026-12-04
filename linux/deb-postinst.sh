@@ -107,9 +107,27 @@ case "$1" in
             if [ -x "$iptables_helper" ]; then
                 if command -v systemctl >/dev/null 2>&1; then
                     systemctl daemon-reload >/dev/null 2>&1 || true
-                    if systemctl enable gemacast-iptables.service >/dev/null 2>&1 &&
-                       systemctl restart gemacast-iptables.service >/dev/null 2>&1; then
-                        :
+
+                    # Remember whether enablement already existed. Uninstall
+                    # may disable only the symlink this package created.
+                    unit_link=/etc/systemd/system/multi-user.target.wants/gemacast-iptables.service
+                    unit_enabled_before=0
+                    if [ -f "$STATE_DIR/systemd-unit-enabled-owned" ] ||
+                       systemctl is-enabled --quiet gemacast-iptables.service 2>/dev/null ||
+                       [ -e "$unit_link" ] || [ -L "$unit_link" ]; then
+                        unit_enabled_before=1
+                    fi
+
+                    if systemctl enable gemacast-iptables.service >/dev/null 2>&1; then
+                        if [ "$unit_enabled_before" -eq 0 ]; then
+                            if ! : > "$STATE_DIR/systemd-unit-enabled-owned" 2>/dev/null; then
+                                systemctl disable gemacast-iptables.service >/dev/null 2>&1 || true
+                                echo "Gemacast: could not record systemd enablement ownership; rolled back the enablement." >&2
+                            fi
+                        fi
+                        if ! systemctl restart gemacast-iptables.service >/dev/null 2>&1; then
+                            "$iptables_helper" start >/dev/null 2>&1 || true
+                        fi
                     else
                         "$iptables_helper" start >/dev/null 2>&1 || true
                     fi
