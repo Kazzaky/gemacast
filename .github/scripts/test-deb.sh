@@ -113,7 +113,7 @@ fi
 # Maintainer scripts present in the package (they run during install, so they are
 # not left on disk — inspect the .deb's control archive instead).
 CTRL_FILES=$(dpkg-deb --ctrl-tarfile "$DEB_FILE" | tar -tf - 2>/dev/null || true)
-for script in postinst postrm; do
+for script in postinst prerm postrm; do
   if echo "$CTRL_FILES" | grep -qE "(^|/)${script}\$"; then
     echo "PASS: DEBIAN/${script} present in package"
   else

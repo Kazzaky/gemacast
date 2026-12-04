@@ -240,6 +240,7 @@ def run_script_syntax_checks() -> None:
         ROOT / "docker" / "ci.sh",
         ROOT / "docker" / "entrypoint.sh",
         ROOT / "linux" / "deb-postinst.sh",
+        ROOT / "linux" / "deb-prerm.sh",
         ROOT / "linux" / "deb-postrm.sh",
         ROOT / "linux" / "gemacast-iptables.sh",
     ]

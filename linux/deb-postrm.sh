@@ -67,7 +67,8 @@ case "$1" in
             # runs. Stop the unit if systemd still knows it, then use the
             # protected helper copy created by postinst for reliable cleanup.
             if command -v systemctl >/dev/null 2>&1; then
-                systemctl disable --now gemacast-iptables.service >/dev/null 2>&1 || true
+                # The pre-removal hook already attempted to stop and disable
+                # the unit while its package file was still present.
                 rm -f /etc/systemd/system/multi-user.target.wants/gemacast-iptables.service
                 systemctl daemon-reload >/dev/null 2>&1 || true
             fi

@@ -41,8 +41,9 @@ cp linux/gemacast.firewalld.xml "${PKG_NAME}/usr/lib/firewalld/services/gemacast
 # Best-effort (they never fail the transaction) — see the scripts. alien's
 # `--scripts` carries these into the .rpm, so Fedora gets them too.
 cp linux/deb-postinst.sh "${PKG_NAME}/DEBIAN/postinst"
+cp linux/deb-prerm.sh "${PKG_NAME}/DEBIAN/prerm"
 cp linux/deb-postrm.sh "${PKG_NAME}/DEBIAN/postrm"
-chmod 755 "${PKG_NAME}/DEBIAN/postinst" "${PKG_NAME}/DEBIAN/postrm"
+chmod 755 "${PKG_NAME}/DEBIAN/postinst" "${PKG_NAME}/DEBIAN/prerm" "${PKG_NAME}/DEBIAN/postrm"
 
 # Control file — written field-by-field to avoid heredoc whitespace issues
 {
