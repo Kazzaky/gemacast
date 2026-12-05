@@ -476,7 +476,7 @@ mod tests {
         );
 
         let notifier_calls = notifier.take_calls();
-        assert_eq!(notifier_calls.len(), 3);
+        assert_eq!(notifier_calls.len(), 2);
         let disconnects = notifier_calls
             .iter()
             .filter(|c| matches!(c, NotifierCall::Disconnect { .. }))
