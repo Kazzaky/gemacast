@@ -41,27 +41,7 @@ impl std::fmt::Debug for ControlCredentials {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
-    #[test]
-    fn debug_output_must_not_expose_the_bearer_token() {
-        let token = "sensitive-session-token".to_string();
-        let credentials = ControlCredentials {
-            device_id: DeviceId("phone-1".into()),
-            token: token.clone(),
-            generation: crate::control::SessionGeneration(7),
-            pc_device_id: DeviceId("pc-1".into()),
-            pc_certificate_fingerprint: "ab".repeat(32),
-        };
-
-        let debug = format!("{credentials:?}");
-        assert!(!debug.contains(&token));
-        assert!(debug.contains("[REDACTED]"));
-        assert!(debug.contains("phone-1"));
-    }
-}
 
 /// Long-term player identity and persistent PC certificate pin storage.
 pub trait DeviceAuthSigner: Send + Sync {
@@ -202,5 +182,27 @@ impl HttpControlClient {
             .into());
         }
         Ok(advertised.to_ascii_lowercase())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_must_not_expose_the_bearer_token() {
+        let token = "sensitive-session-token".to_string();
+        let credentials = ControlCredentials {
+            device_id: DeviceId("phone-1".into()),
+            token: token.clone(),
+            generation: crate::control::SessionGeneration(7),
+            pc_device_id: DeviceId("pc-1".into()),
+            pc_certificate_fingerprint: "ab".repeat(32),
+        };
+
+        let debug = format!("{credentials:?}");
+        assert!(!debug.contains(&token));
+        assert!(debug.contains("[REDACTED]"));
+        assert!(debug.contains("phone-1"));
     }
 }
