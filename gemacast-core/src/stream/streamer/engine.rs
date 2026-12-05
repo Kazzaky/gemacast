@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use crate::audio::AudioSessionKey;
 use tokio::sync::mpsc;
 
 use crate::domain::error::GemaCastError;
@@ -405,6 +404,7 @@ impl<F: CaptureFactory, N: ErrorNotifier> AudioStreamEngine<F, N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::AudioSessionKey;
 
     fn test_audio_key() -> AudioSessionKey {
         AudioSessionKey::from_session_token(&"55".repeat(32)).unwrap()
