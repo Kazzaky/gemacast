@@ -548,9 +548,9 @@ impl AudioService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gemacast_core::domain::types::ConnectionMode;
     use crate::testing::mocks::*;
     use crate::traits::SessionInfo;
+    use gemacast_core::domain::types::ConnectionMode;
 
     fn make_service(
         session: Arc<MockSessionManager>,
