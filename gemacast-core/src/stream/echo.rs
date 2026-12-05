@@ -193,7 +193,13 @@ mod tests {
         assert!(replay.accept(102));
         assert!(replay.accept(101));
         assert!(!replay.accept(101));
-        assert!(!replay.accept(1));
+
+        // Move the high-water mark far enough that 50 is genuinely stale,
+        // rather than merely out of order but still inside the replay window.
+        let stale_sequence = 50;
+        assert!(replay.accept(stale_sequence + REPLAY_WINDOW + 1));
+        assert!(replay.accept(stale_sequence + 1)); // exactly on the inclusive boundary
+        assert!(!replay.accept(stale_sequence));
     }
 
     #[test]
