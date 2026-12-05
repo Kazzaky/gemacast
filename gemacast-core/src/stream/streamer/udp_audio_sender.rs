@@ -322,7 +322,7 @@ mod tests {
     fn sequence_reservations_are_large_enough_for_a_sender_lifetime() {
         // At the 10 ms capture cadence, one interval is over 348 years.
         assert_eq!(SEQUENCE_RESERVATION_SIZE, 1u64 << 40);
-        assert!(SEQUENCE_RESERVATION_SIZE > 100 * 60 * 60 * 24 * 365);
+        const { assert!(SEQUENCE_RESERVATION_SIZE > 100 * 60 * 60 * 24 * 365); }
     }
 
     #[tokio::test]
