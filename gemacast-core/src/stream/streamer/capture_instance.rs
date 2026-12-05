@@ -748,9 +748,7 @@ mod tests {
                     .await
                     .expect("Timed out waiting for the reflected ping")
                     .expect("Failed to receive reflected ping");
-            if src == encoder_src
-                && crate::stream::echo::EchoPacketCipher::matches(&buf, len)
-            {
+            if src == encoder_src && crate::stream::echo::EchoPacketCipher::matches(&buf, len) {
                 let reflected = buf[..len].to_vec();
                 echo_cipher
                     .open(&reflected)
