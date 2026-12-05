@@ -41,8 +41,6 @@ impl std::fmt::Debug for ControlCredentials {
     }
 }
 
-
-
 /// Long-term player identity and persistent PC certificate pin storage.
 pub trait DeviceAuthSigner: Send + Sync {
     fn public_key(&self) -> Result<String, String>;
