@@ -1642,7 +1642,7 @@ mod rebuffer_resume {
     /// exceed `comfort_cap_ms`, so the deepest resume a profile can ever reach is
     /// `comfort_cap_ms * resume_threshold_pct`. Where that product is at or below
     /// the removed 150ms ceiling, the ceiling was unreachable and the arithmetic is
-    /// bit-identical before and after. Measured on the profiles: ADB/USB
+    /// bit-identical before and after. Measured on the profile: USB tether
     /// 100 × 0.2 = 20ms, Ethernet 200 × 0.25 = 50ms, 5GHz 400 × 0.25 = 100ms.
     ///
     /// Same shape as the `MIN_BAND` finding — a constant that only ever bound
@@ -1653,7 +1653,6 @@ mod rebuffer_resume {
         const REMOVED_CAP_MS: u32 = 150;
 
         for link in [
-            NetworkLink::Adb,
             NetworkLink::UsbTether,
             NetworkLink::Ethernet,
             NetworkLink::Wifi5Ghz,
@@ -1708,7 +1707,6 @@ mod rebuffer_resume {
     #[test]
     fn the_old_resume_depth_was_below_the_growth_trigger_on_every_link_profile() {
         for link in [
-            NetworkLink::Adb,
             NetworkLink::UsbTether,
             NetworkLink::Ethernet,
             NetworkLink::Wifi5Ghz,
@@ -2121,7 +2119,7 @@ mod rebuffer_resume {
 
         // (link, pinned target, resume threshold = max((target * pct) as u32, min_depth))
         let cases = [
-            (NetworkLink::Adb, 2u32, 3u32),
+            (NetworkLink::UsbTether, 2u32, 3u32),
             (NetworkLink::Wifi5Ghz, 3, 3),
             (NetworkLink::Wifi2_4Ghz, 20, 10),
             (NetworkLink::WifiUnknown, 4, 3),
@@ -2356,7 +2354,6 @@ mod gap_recovery {
         for link in [
             NetworkLink::Wifi5Ghz,
             NetworkLink::Ethernet,
-            NetworkLink::Adb,
             NetworkLink::UsbTether,
             NetworkLink::WifiUnknown,
             NetworkLink::Unknown,
