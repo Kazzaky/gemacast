@@ -44,6 +44,18 @@ fn setup_env() -> (
     (manager, encoder, prod, cons)
 }
 
+/// Keep callback-counting scenarios independent of WSOLA time scaling.
+/// fill_output can drain audio already queued by an expand operation on a
+/// later callback, so one callback would no longer mean one consumed packet.
+/// These tests deliberately measure packet/reorder/starvation transitions,
+/// not the time-scaling actuator itself.
+fn disable_timescale_for_callback_counting(manager: &mut JitterBufferManager) {
+    // The production path decrements this with saturating_sub once per frame.
+    // The affected tests are bounded, so this keeps both expand and accelerate
+    // out of their callback-counting setup without changing production logic.
+    manager.timescale_cooldown = u32::MAX;
+}
+
 fn make_packet(encoder: &mut Encoder, seq: u64, base_time: Instant) -> RawPacket {
     let pcm = vec![0.0f32; OPUS_FRAME_SAMPLES];
     let d = encoder.encode_vec_float(&pcm, 1500).unwrap();
@@ -1189,6 +1201,7 @@ mod starvation_and_rebuffer {
     #[test]
     fn should_trigger_plc_and_recover_on_single_packet_loss() {
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         // Loud packets throughout: this test counts callbacks against frames, and
         // on *silent* program material the free-silence growth path legitimately
@@ -1242,6 +1255,7 @@ mod starvation_and_rebuffer {
         // playing throughout — the pause is silent to the user in exactly the way
         // the gap already was.
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         // Loud packets: one callback must equal one frame for the starvation
         // count to be meaningful (see the note in the PLC test).
@@ -1340,6 +1354,7 @@ mod starvation_and_rebuffer {
     #[test]
     fn rebuffering_still_reaches_stream_reset_on_a_permanent_outage() {
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         for i in 1..=MIN_DEPTH {
             assert!(
@@ -1382,6 +1397,7 @@ mod starvation_and_rebuffer {
     #[test]
     fn rebuffer_pause_collapses_a_starvation_cluster_into_one_event() {
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         for i in 1..=MIN_DEPTH {
             assert!(
@@ -2188,6 +2204,7 @@ mod gap_recovery {
     #[test]
     fn should_fast_forward_past_large_udp_sequence_gap() {
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         // Loud packets: one callback must equal one frame here (see the note in
         // the PLC test) or the reorder-tolerance countdown can't be counted.
@@ -2225,6 +2242,7 @@ mod gap_recovery {
     #[test]
     fn should_fast_forward_without_decoder_reset_on_small_gaps() {
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         // Loud packets: one callback must equal one frame here (see the note in
         // the PLC test) or the reorder-tolerance countdown can't be counted.
@@ -4660,6 +4678,7 @@ mod conceal_run {
         Vec<f32>,
     ) {
         let (mut manager, mut encoder, mut prod, mut cons) = setup_env();
+        disable_timescale_for_callback_counting(&mut manager);
         let base_time = Instant::now();
         for i in 1..=MIN_DEPTH {
             assert!(
