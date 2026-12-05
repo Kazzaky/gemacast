@@ -541,21 +541,21 @@ mod tests {
         #[test]
         fn warns_with_the_ipv4_iptables_fix_when_iptables_blocks() {
             let msg = firewall_advice(None, Some("-P INPUT DROP\n"), None).unwrap();
-            assert!(msg.contains("sudo iptables -I INPUT"));
+            assert!(msg.contains("sudo iptables -A INPUT"));
             assert!(!msg.contains("ufw"));
         }
 
         #[test]
         fn warns_with_the_ipv6_iptables_fix_when_ip6tables_blocks() {
             let msg = firewall_advice(None, None, Some("-P INPUT DROP\n")).unwrap();
-            assert!(msg.contains("sudo ip6tables -I INPUT"));
+            assert!(msg.contains("sudo ip6tables -A INPUT"));
         }
 
         #[test]
         fn active_firewalld_remains_authoritative() {
             let msg = firewall_advice(Some(("ssh", "")), Some("-P INPUT ACCEPT\n"), None).unwrap();
             assert!(msg.contains("firewall-cmd"));
-            assert!(!msg.contains("iptables -I INPUT"));
+            assert!(!msg.contains("iptables -A INPUT"));
         }
 
         #[test]
@@ -564,7 +564,7 @@ mod tests {
             assert!(!msg.lines().any(|line| line.starts_with(' ')));
             assert!(
                 msg.lines()
-                    .any(|line| line.starts_with("sudo iptables -I INPUT"))
+                    .any(|line| line.starts_with("sudo iptables -A INPUT"))
             );
         }
     }
