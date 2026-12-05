@@ -219,7 +219,9 @@ mod imp {
             scope
                 .spawn(|| tauri::async_runtime::block_on(reveal_items_in_dir_async(paths)))
                 .join()
-                .unwrap_or_else(std::panic::resume_unwind)
+                .unwrap_or_else(|panic| -> crate::Result<()> {
+                    std::panic::resume_unwind(panic)
+                })
         })
     }
 
