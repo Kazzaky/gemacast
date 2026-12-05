@@ -57,7 +57,6 @@ impl DiscoveryListener {
             set.spawn(super::probe::SubnetProbe::run(
                 socket,
                 device_id.clone(),
-                mode,
                 is_streaming,
             ));
 
