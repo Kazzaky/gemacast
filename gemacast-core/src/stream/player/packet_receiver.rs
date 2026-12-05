@@ -91,8 +91,7 @@ impl PacketReceiver {
                                 && echo_replay.accept(sequence)
                                 && let Some(ref tx) = rtt_tx
                             {
-                                let _ =
-                                    tx.try_send(EchoPacketCipher::round_trip_ms(sent_micros));
+                                let _ = tx.try_send(EchoPacketCipher::round_trip_ms(sent_micros));
                             }
                             continue;
                         }
