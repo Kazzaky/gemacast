@@ -140,7 +140,6 @@ impl TrayManager {
             match transport {
                 Some(TransportType::Usb) => "USB",
                 Some(TransportType::Wifi) => "WIFI",
-                Some(TransportType::Adb) => "ADB",
                 None => "WIFI",
             }
         };
