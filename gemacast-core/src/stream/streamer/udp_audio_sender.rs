@@ -304,8 +304,8 @@ mod tests {
         AudioSessionKey::from_session_token(&"22".repeat(32)).unwrap()
     }
 
-    #[test]
-    fn sender_instances_reserve_disjoint_nonce_sequence_ranges() {
+    #[tokio::test]
+    async fn sender_instances_reserve_disjoint_nonce_sequence_ranges() {
         let target = "127.0.0.1:0".parse().unwrap();
         let first = UdpAudioSender::new(target).unwrap();
         let second = UdpAudioSender::new(target).unwrap();
