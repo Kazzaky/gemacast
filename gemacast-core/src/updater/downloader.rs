@@ -322,8 +322,8 @@ impl DownloadProgress {
 #[cfg(test)]
 mod url_tests {
     use super::{
-        approved_redirect_url, validate_artifact_url, validate_content_length, DownloadedArtifact,
-        DownloadProgress, MAX_ARTIFACT_BYTES,
+        DownloadProgress, DownloadedArtifact, MAX_ARTIFACT_BYTES, approved_redirect_url,
+        validate_artifact_url, validate_content_length,
     };
     use tokio::sync::mpsc;
 
