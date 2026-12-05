@@ -700,10 +700,13 @@ mod tests {
         let phone_socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let target_addr = phone_socket.local_addr().unwrap();
 
+        let audio_key = test_audio_key();
         instance
-            .spawn_target_encoder(target_addr, Some(128000), test_audio_key())
+            .spawn_target_encoder(target_addr, Some(128000), audio_key)
             .await
             .expect("Failed to spawn UDP encoder");
+
+        let echo_cipher = crate::stream::echo::EchoPacketCipher::new(&audio_key);
 
         let frame_size = crate::audio::OPUS_FRAME_SAMPLES;
         let fake_audio = vec![0.5f32; frame_size];
@@ -731,7 +734,9 @@ mod tests {
         // the ping and audio are re-sent each iteration because localhost UDP
         // can still drop a datagram, and most reads will be audio packets until
         // the reflected ping arrives.
-        let ping = crate::stream::echo::EchoPacket::build();
+        let ping = echo_cipher
+            .build()
+            .expect("Failed to build authenticated echo ping");
         let reflected = loop {
             producer.push_slice(&fake_audio);
             notify.notify_one();
@@ -743,8 +748,14 @@ mod tests {
                     .await
                     .expect("Timed out waiting for the reflected ping")
                     .expect("Failed to receive reflected ping");
-            if src == encoder_src && crate::stream::echo::EchoPacket::matches(&buf, len) {
-                break buf[..len].to_vec();
+            if src == encoder_src
+                && crate::stream::echo::EchoPacketCipher::matches(&buf, len)
+            {
+                let reflected = buf[..len].to_vec();
+                echo_cipher
+                    .open(&reflected)
+                    .expect("Encoder reflected an invalid authenticated echo ping");
+                break reflected;
             }
         };
 
