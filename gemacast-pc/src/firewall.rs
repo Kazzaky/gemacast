@@ -186,10 +186,10 @@ fn iptables_input_allows(rules: &str, port: u16, proto: Proto) -> bool {
         match *target {
             "ACCEPT" => return true,
             "DROP" | "REJECT" => return false,
+            "GEMACAST" if iptables_rule_accepts(rules, "GEMACAST", port, proto) => {
+                return true;
+            }
             "GEMACAST" => {
-                if iptables_rule_accepts(rules, "GEMACAST", port, proto) {
-                    return true;
-                }
                 // A non-matching Gemacast chain returns to the next INPUT rule.
             }
             _ => {}
