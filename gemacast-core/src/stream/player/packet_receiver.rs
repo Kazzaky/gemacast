@@ -89,11 +89,10 @@ impl PacketReceiver {
                         if EchoPacketCipher::matches(&recv_buff, r.0) {
                             if let Ok((sequence, sent_micros)) = echo_cipher.open(&recv_buff[..r.0])
                                 && echo_replay.accept(sequence)
+                                && let Some(ref tx) = rtt_tx
                             {
-                                if let Some(ref tx) = rtt_tx {
-                                    let _ =
-                                        tx.try_send(EchoPacketCipher::round_trip_ms(sent_micros));
-                                }
+                                let _ =
+                                    tx.try_send(EchoPacketCipher::round_trip_ms(sent_micros));
                             }
                             continue;
                         }
